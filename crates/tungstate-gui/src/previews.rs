@@ -8,13 +8,16 @@
 //!
 //! How each is made:
 //! - **On this phone**: Android's own decoders, through the photos plugin, so
-//!   HEIC, video frames, app icons and song covers all work.
+//!   HEIC, video frames, app icons, song covers and PDF pages all work, and
+//!   text files are drawn as a page.
 //! - **On a connection**: the preview a camera stores inside the photo's first
 //!   few dozen kilobytes. A photo without one is fetched whole, up to a limit,
-//!   and shrunk here. Videos on a connection keep their kind's mark.
-//! - **On desktop**: pictures only, decoded by `tungstate-likeness`.
+//!   and shrunk here. Videos and songs are read in part (see [`peek`]).
+//! - **Anywhere**: RAW photos, SVG drawings and the covers inside EPUB, comic
+//!   and Office files are read here, in Rust.
+//! - **On desktop**: no Android decoders, so pictures, RAW, SVG and covers.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::{Component, Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Condvar, Mutex};
@@ -27,6 +30,9 @@ use tungstate_journal::Journal;
 use tungstate_journal::ends::connection_prefix;
 
 use crate::{App, describe, secrets};
+
+mod peek;
+use peek::{Kind, kind_of};
 
 /// The edge a list asks for, and the most a viewer may.
 const LIST_EDGE: u32 = 256;
@@ -43,12 +49,6 @@ const MOST_FETCHED: u64 = 40 * 1024 * 1024;
 /// and an SMB server answers requests on one connection in turn anyway.
 const AT_ONCE_REMOTE: usize = 3;
 
-const PICTURE_ENDINGS: &[&str] = &[
-    "jpg", "jpeg", "png", "gif", "webp", "heic", "heif", "bmp", "avif", "tif", "tiff",
-];
-const MOVING_ENDINGS: &[&str] = &["mp4", "mov", "m4v", "mkv", "webm", "3gp", "avi"];
-const SOUND_ENDINGS: &[&str] = &["mp3", "m4a", "flac", "ogg", "opus", "wav", "aac"];
-
 /// What the pictures need between requests.
 pub struct Previews {
     cache: Option<Thumbs>,
@@ -59,6 +59,11 @@ pub struct Previews {
     backends: Mutex<HashMap<String, Arc<dyn Backend>>>,
     remote: Gate,
     made: AtomicUsize,
+    /// Cache names of pictures that could not be made this session. A video
+    /// the phone cannot decode costs a few hundred milliseconds of a decoder
+    /// thread every time; asked again by a list, it is answered at once. The
+    /// name holds the file's size and time, so a changed file is tried again.
+    failed: Mutex<HashSet<String>>,
 }
 
 impl Previews {
@@ -75,6 +80,7 @@ impl Previews {
             backends: Mutex::new(HashMap::new()),
             remote: Gate::new(AT_ONCE_REMOTE),
             made: AtomicUsize::new(0),
+            failed: Mutex::new(HashSet::new()),
         }
     }
 
@@ -151,24 +157,7 @@ impl Drop for Pass<'_> {
     }
 }
 
-fn ending(path: &str) -> String {
-    Path::new(path)
-        .extension()
-        .map_or_else(Default::default, |e| e.to_string_lossy().to_lowercase())
-}
-
-fn is_picture(path: &str) -> bool {
-    PICTURE_ENDINGS.contains(&ending(path).as_str())
-}
-
-/// Whether the phone's decoders can make a picture of a file of this kind.
-fn has_picture(path: &str) -> bool {
-    let end = ending(path);
-    is_picture(path)
-        || MOVING_ENDINGS.contains(&end.as_str())
-        || SOUND_ENDINGS.contains(&end.as_str())
-        || end == "apk"
-}
+use peek::ending;
 
 /// Whether the window may have a picture of this local file.
 ///
@@ -233,21 +222,39 @@ fn percent_decode(raw: &str) -> Option<String> {
 /// the window's thread.
 pub fn serve<R: Runtime>(app: &AppHandle<R>, raw_query: &str) -> tauri::http::Response<Vec<u8>> {
     let (Some(path), size) = query(raw_query) else {
-        return crate::empty_picture();
+        return no_picture();
     };
     let Some(state) = app.try_state::<App>() else {
-        return crate::empty_picture();
+        return no_picture();
     };
     match picture(app, &state, &path, edge(size)) {
         Some(bytes) => tauri::http::Response::builder()
-            .header("Content-Type", "image/jpeg")
+            // JPEG mostly; an SVG is served as itself.
+            .header("Content-Type", peek::content_type(&bytes))
             // Named by size and mtime, so a cached answer is never stale.
             .header("Cache-Control", "max-age=86400")
+            // The phone's lists fetch() these to keep them in memory, and the
+            // page's origin is not this scheme's.
+            .header("Access-Control-Allow-Origin", "*")
             .body(bytes)
-            .unwrap_or_else(|_| crate::empty_picture()),
-        None => crate::empty_picture(),
+            .unwrap_or_else(|_| no_picture()),
+        None => no_picture(),
     }
 }
+
+/// "There is no picture", readable by the lists' `fetch()` as well as by an
+/// `<img>`. Without the header the fetch fails as a cross-origin error, and
+/// the row asks a second time through an `<img>` to learn the same thing.
+fn no_picture() -> tauri::http::Response<Vec<u8>> {
+    tauri::http::Response::builder()
+        .status(404)
+        .header("Access-Control-Allow-Origin", "*")
+        .body(Vec::new())
+        .unwrap_or_default()
+}
+
+/// How many failures are remembered before the list starts over.
+const MOST_FAILED: usize = 10_000;
 
 fn picture<R: Runtime>(
     app: &AppHandle<R>,
@@ -274,15 +281,19 @@ fn picture<R: Runtime>(
         if let Ok(bytes) = std::fs::read(cache.at_name(&name)) {
             return Some(bytes);
         }
-        let bytes = make_local(app, cache, Path::new(location), &name, edge)?;
+        let bytes = make_local(app, cache, Path::new(location), &name, edge, How::Auto)?;
         let _ = cache.keep(&name, &bytes);
         return Some(bytes);
     }
 
+    let kind = kind_of(location);
+    if kind == Kind::None {
+        return None;
+    }
     let (name, bytes) = match remote {
         None => {
             let path = Path::new(location);
-            if !allowed_local(path, crate::cache_dir().as_deref()) || !has_picture(location) {
+            if !allowed_local(path, crate::cache_dir().as_deref()) {
                 return None;
             }
             let meta = std::fs::metadata(path).ok()?;
@@ -291,12 +302,12 @@ fn picture<R: Runtime>(
             if let Ok(bytes) = std::fs::read(cache.at_name(&name)) {
                 return Some(bytes);
             }
-            (name.clone(), make_local(app, cache, path, &name, edge)?)
+            let made = remembering(previews, &name, || {
+                local_kind(app, cache, path, &name, edge, kind)
+            });
+            (name.clone(), made?)
         }
         Some((connection, inside)) => {
-            if !is_picture(location) {
-                return None;
-            }
             let backend = previews.backend(connection, &state.journal).ok()?;
             let at = Path::new(inside.trim_start_matches('/'));
             let meta = backend.stat(at).ok()?;
@@ -305,11 +316,17 @@ fn picture<R: Runtime>(
             if let Ok(bytes) = std::fs::read(cache.at_name(&name)) {
                 return Some(bytes);
             }
-            let _pass = previews.remote.enter();
-            (
-                name.clone(),
-                make_remote(app, cache, backend.as_ref(), at, meta.len, &name, edge)?,
-            )
+            let far = Far {
+                backend: backend.as_ref(),
+                at,
+                len: meta.len,
+            };
+            // A known failure is answered before waiting for a turn.
+            let made = remembering(previews, &name, || {
+                let _pass = previews.remote.enter();
+                remote_kind(app, cache, &far, &name, edge, kind)
+            });
+            (name.clone(), made?)
         }
     };
     let _ = cache.keep(&name, &bytes);
@@ -320,12 +337,62 @@ fn picture<R: Runtime>(
     Some(bytes)
 }
 
+/// Runs `make` unless it already failed for `name` this session, and
+/// remembers when it does.
+fn remembering(
+    previews: &Previews,
+    name: &str,
+    make: impl FnOnce() -> Option<Vec<u8>>,
+) -> Option<Vec<u8>> {
+    let failed = || {
+        previews
+            .failed
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    };
+    if failed().contains(name) {
+        return None;
+    }
+    let picture = make();
+    if picture.is_none() {
+        let mut failed = failed();
+        if failed.len() >= MOST_FAILED {
+            failed.clear();
+        }
+        failed.insert(name.to_owned());
+    }
+    picture
+}
+
 fn modified_ms(at: Option<std::time::SystemTime>) -> Option<i64> {
     at.and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
         .and_then(|d| i64::try_from(d.as_millis()).ok())
 }
 
-/// A picture of a file on this device.
+/// How the phone's decoders are to read a file handed to them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum How {
+    /// By its kind, as its ending says.
+    Auto,
+    /// As text, drawn as a page.
+    Text,
+    /// A video holding only its first frames: take the first one, never a
+    /// frame from the middle, which is not there.
+    Start,
+}
+
+impl How {
+    #[cfg_attr(not(mobile), allow(dead_code))]
+    const fn word(self) -> &'static str {
+        match self {
+            Self::Auto => "auto",
+            Self::Text => "text",
+            Self::Start => "start",
+        }
+    }
+}
+
+/// A picture of a file on this device, by the phone's decoders.
 #[allow(unused_variables)]
 fn make_local<R: Runtime>(
     app: &AppHandle<R>,
@@ -333,22 +400,27 @@ fn make_local<R: Runtime>(
     path: &Path,
     name: &str,
     edge: u32,
+    how: How,
 ) -> Option<Vec<u8>> {
     #[cfg(mobile)]
     {
         let out = cache.at_name(&format!("{name}.part"));
-        let made = tauri_plugin_photos::PhotosExt::photos(app).thumbnail(
+        let made = tauri_plugin_photos::PhotosExt::photos(app).thumbnail_as(
             &path.to_string_lossy(),
             edge,
             &out,
+            how.word(),
         );
+        if let Err(e) = &made {
+            tracing::debug!("no picture of {}: {e}", path.display());
+        }
         let bytes = made.ok().and_then(|()| std::fs::read(&out).ok());
         let _ = std::fs::remove_file(&out);
         bytes
     }
     #[cfg(desktop)]
     {
-        if !is_picture(&path.to_string_lossy()) {
+        if how != How::Auto || kind_of(&path.to_string_lossy()) != Kind::Picture {
             return None;
         }
         tungstate_likeness::look(path, tungstate_likeness::Kind::Picture, true)
@@ -357,17 +429,166 @@ fn make_local<R: Runtime>(
     }
 }
 
+/// A picture of a local file, each kind its own way.
+fn local_kind<R: Runtime>(
+    app: &AppHandle<R>,
+    cache: &Thumbs,
+    path: &Path,
+    name: &str,
+    edge: u32,
+    kind: Kind,
+) -> Option<Vec<u8>> {
+    let head = |len: u64| -> Option<Vec<u8>> {
+        let mut bytes = Vec::new();
+        std::io::Read::read_to_end(
+            &mut std::io::Read::take(std::fs::File::open(path).ok()?, len),
+            &mut bytes,
+        )
+        .ok()?;
+        Some(bytes)
+    };
+    match kind {
+        Kind::Raw => head(peek::RAW_HEAD)
+            .and_then(|h| raw_picture(&h, edge))
+            // Android decodes DNG itself, should the RAW carry no JPEG.
+            .or_else(|| make_local(app, cache, path, name, edge, How::Auto)),
+        Kind::Svg => (std::fs::metadata(path).ok()?.len() <= peek::MOST_SVG)
+            .then(|| head(peek::MOST_SVG))
+            .flatten()
+            .filter(|b| peek::is_svg(b)),
+        Kind::Zipped => {
+            let cover =
+                peek::picture_in_zip(std::fs::File::open(path).ok()?, &path.to_string_lossy())?;
+            Some(peek::shrink(&peek::decode(&cover)?, edge))
+        }
+        Kind::Text => make_local(app, cache, path, name, edge, How::Text),
+        Kind::Sound => {
+            let first = head(16)?;
+            head(peek::tag_len(&first))
+                .and_then(|h| tag_picture(&h, edge))
+                .or_else(|| make_local(app, cache, path, name, edge, How::Auto))
+        }
+        Kind::Picture | Kind::Moving | Kind::Installer | Kind::Pdf => {
+            make_local(app, cache, path, name, edge, How::Auto)
+        }
+        Kind::None => None,
+    }
+}
+
+/// A file on a connection, and its length.
+struct Far<'a> {
+    backend: &'a dyn Backend,
+    at: &'a Path,
+    len: u64,
+}
+
+/// A picture of a file on a connection, reading as little of it as each kind
+/// allows.
+fn remote_kind<R: Runtime>(
+    app: &AppHandle<R>,
+    cache: &Thumbs,
+    far: &Far<'_>,
+    name: &str,
+    edge: u32,
+    kind: Kind,
+) -> Option<Vec<u8>> {
+    let Far { backend, at, len } = *far;
+    // Written under the cache folder with the file's own ending, so the
+    // phone's decoder knows what it is looking at, and removed after.
+    let scratch = |what: &str, end: &str| cache.at_name(&format!("{name}.{what}.{end}"));
+    let via_scratch = |file: &Path, how: How, written: std::io::Result<()>| {
+        let bytes = written
+            .ok()
+            .and_then(|()| make_local(app, cache, file, name, edge, how));
+        let _ = std::fs::remove_file(file);
+        bytes
+    };
+    let end = ending(&at.to_string_lossy());
+    match kind {
+        Kind::Picture => make_remote(app, cache, far, name, edge),
+        Kind::Raw => raw_picture(&backend.read_prefix(at, peek::RAW_HEAD).ok()?, edge),
+        Kind::Svg => (len <= peek::MOST_SVG)
+            .then(|| backend.read_prefix(at, peek::MOST_SVG).ok())
+            .flatten()
+            .filter(|b| peek::is_svg(b)),
+        Kind::Zipped => {
+            let cover =
+                peek::picture_in_zip(peek::Ranged::new(backend, at, len), &at.to_string_lossy())?;
+            Some(peek::shrink(&peek::decode(&cover)?, edge))
+        }
+        Kind::Text => {
+            let file = scratch("head", "txt");
+            let head = backend.read_prefix(at, peek::TEXT_HEAD).ok()?;
+            via_scratch(&file, How::Text, std::fs::write(&file, head))
+        }
+        Kind::Sound
+            if let Some(cover) = backend
+                .read_prefix(at, 16)
+                .ok()
+                .and_then(|first| backend.read_prefix(at, peek::tag_len(&first)).ok())
+                .and_then(|h| tag_picture(&h, edge)) =>
+        {
+            Some(cover)
+        }
+        Kind::Moving | Kind::Sound => {
+            let file = scratch("part", &end);
+            let pieces = peek::pieces_needed(backend, at, len, kind);
+            let how = if kind == Kind::Moving {
+                How::Start
+            } else {
+                How::Auto
+            };
+            via_scratch(
+                &file,
+                how,
+                peek::sparse_copy(backend, at, len, &pieces, &file),
+            )
+        }
+        Kind::Pdf | Kind::Installer => {
+            if len > MOST_FETCHED {
+                return None;
+            }
+            let file = scratch("whole", &end);
+            via_scratch(&file, How::Auto, fetch_whole(backend, at, &file))
+        }
+        Kind::None => None,
+    }
+}
+
+/// A RAW's picture: the JPEG it carries, big enough for `edge` if it has one
+/// that big, else the camera's small preview from its EXIF.
+fn raw_picture(head: &[u8], edge: u32) -> Option<Vec<u8>> {
+    // Half the edge is sharp enough, and spares decoding a 24 MP original.
+    peek::jpeg_inside(head, edge / 2)
+        .map(|picture| peek::shrink(&picture, edge))
+        .or_else(|| tungstate_likeness::preview::from_head(head, true).and_then(|shot| shot.thumb))
+}
+
+/// A song's cover from its tag, shrunk to `edge`.
+fn tag_picture(head: &[u8], edge: u32) -> Option<Vec<u8>> {
+    Some(peek::shrink(
+        &peek::decode(&peek::cover_in_tag(head)?)?,
+        edge,
+    ))
+}
+
+fn fetch_whole(backend: &dyn Backend, at: &Path, into: &Path) -> std::io::Result<()> {
+    let mut from = backend.open_read(at).map_err(std::io::Error::other)?;
+    let mut to = std::fs::File::create(into)?;
+    std::io::copy(&mut from, &mut to)?;
+    Ok(())
+}
+
 /// A picture of a photo on a connection: its embedded preview for a list,
 /// or the whole photo, shrunk, when there is none or the viewer wants more.
 fn make_remote<R: Runtime>(
     app: &AppHandle<R>,
     cache: &Thumbs,
-    backend: &dyn Backend,
-    at: &Path,
-    len: u64,
+    far: &Far<'_>,
     name: &str,
     edge: u32,
 ) -> Option<Vec<u8>> {
+    let Far { backend, at, len } = *far;
     if edge <= LIST_EDGE {
         let head = backend
             .read_prefix(at, tungstate_likeness::preview::HEAD_BYTES)
@@ -381,18 +602,10 @@ fn make_remote<R: Runtime>(
     if len > MOST_FETCHED {
         return None;
     }
-    // Fetched under the cache folder with the photo's own ending, so the
-    // phone's decoder knows what it is looking at.
     let whole = cache.at_name(&format!("{name}.whole.{}", ending(&at.to_string_lossy())));
-    let fetched = (|| -> std::io::Result<()> {
-        let mut from = backend.open_read(at).map_err(std::io::Error::other)?;
-        let mut to = std::fs::File::create(&whole)?;
-        std::io::copy(&mut from, &mut to)?;
-        Ok(())
-    })();
-    let bytes = fetched
+    let bytes = fetch_whole(backend, at, &whole)
         .ok()
-        .and_then(|()| make_local(app, cache, &whole, name, edge));
+        .and_then(|()| make_local(app, cache, &whole, name, edge, How::Auto));
     let _ = std::fs::remove_file(&whole);
     bytes
 }
@@ -494,11 +707,26 @@ mod tests {
 
     #[test]
     fn kinds_without_a_picture_are_not_asked_for() {
-        assert!(has_picture("/a/IMG_1.HEIC"));
-        assert!(has_picture("/a/song.mp3"));
-        assert!(has_picture("/a/app.apk"));
-        assert!(!has_picture("/a/notes.txt"));
-        assert!(!is_picture("/a/clip.mp4"));
+        assert_eq!(kind_of("/a/backup.zip"), Kind::None);
+        assert_eq!(kind_of("/a/clip.mp4"), Kind::Moving);
+    }
+
+    #[test]
+    fn a_picture_that_could_not_be_made_is_not_tried_again() {
+        let previews = Previews::new(None);
+        let mut tries = 0;
+        for _ in 0..5 {
+            assert_eq!(
+                remembering(&previews, "e256-broken", || {
+                    tries += 1;
+                    None
+                }),
+                None
+            );
+        }
+        assert_eq!(tries, 1);
+        let made = remembering(&previews, "e256-fine", || Some(vec![1]));
+        assert_eq!(made, Some(vec![1]));
     }
 
     #[test]

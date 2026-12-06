@@ -844,6 +844,27 @@ export interface Insets {
   bottom: number;
 }
 
+/** What the phone's decoders say about a photo, video or song. Every field
+ *  is missing when the file does not say, or the phone cannot read it. */
+export interface MediaInfo {
+  /** The container's type, e.g. `video/mp4`. */
+  mime?: string;
+  width?: number;
+  height?: number;
+  /** Degrees the picture is turned when shown. */
+  rotation?: number;
+  durationMs?: number;
+  /** Frames a second. */
+  frameRate?: number;
+  /** Bits a second, picture and sound together. */
+  bitrate?: number;
+  /** The codecs' own types, e.g. `video/hevc`, `audio/mp4a-latm`. */
+  videoCodec?: string;
+  audioCodec?: string;
+  sampleRate?: number;
+  channels?: number;
+}
+
 /** One file server seen on the network, by address. */
 export interface FoundServer {
   address: string;

@@ -213,6 +213,8 @@ export const phone = {
   open: (path: string) => invoke<void>("plugin:photos|open", { path }),
   /** How much of the screen the status and navigation bars cover. */
   insets: () => invoke<T.Insets>("plugin:photos|insets"),
+  /** Size, length and codecs of a photo, video or song on this phone. */
+  mediaInfo: (path: string) => invoke<T.MediaInfo>("plugin:photos|media_info", { path }),
   /** Copies a file on a connection into the app's cache and answers with the
    *  copy's path, for the viewer or another app. Emits `fetch://progress`. */
   fetchCopy: (path: string) => invoke<string>("fetch_copy", { path }),

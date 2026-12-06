@@ -14,6 +14,7 @@ Read what is in the photo library and on shared storage, and ask for access to b
 - `allow-share`
 - `allow-open`
 - `allow-insets`
+- `allow-media-info`
 
 ## Permission Table
 
@@ -202,6 +203,32 @@ Enables the insets command without any pre-configured scope.
 <td>
 
 Denies the insets command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`photos:allow-media-info`
+
+</td>
+<td>
+
+Enables the media_info command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`photos:deny-media-info`
+
+</td>
+<td>
+
+Denies the media_info command without any pre-configured scope.
 
 </td>
 </tr>

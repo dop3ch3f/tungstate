@@ -17,12 +17,7 @@ import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import android.webkit.MimeTypeMap
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
-import android.graphics.Canvas
-import android.media.MediaMetadataRetriever
-import android.media.ThumbnailUtils
 import android.net.wifi.WifiManager
-import android.util.Size
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import app.tauri.PermissionState
@@ -70,6 +65,11 @@ class CategoryArgs {
 }
 
 @InvokeArg
+class PathArgs {
+  lateinit var path: String
+}
+
+@InvokeArg
 class PathsArgs {
   var paths: Array<String> = emptyArray()
 }
@@ -94,6 +94,8 @@ class ShrinkArgs {
   lateinit var path: String
   var size: Int = 256
   lateinit var out: String
+  /** "auto", "text" or "start"; see `Previews.shrink`. */
+  var how: String = "auto"
 }
 
 /** A filter for the system's index: a `WHERE` clause and its `?` values. */
@@ -592,18 +594,29 @@ class PhotosPlugin(private val activity: Activity) : Plugin(activity) {
     }
   }
 
-  /**
-   * A JPEG of one file, no bigger than `size` on its long side, written to
-   * `out`. The phone's own decoders do the work, so HEIC photos, video
-   * frames, app installer icons and song covers all come out, rotated the way
-   * the camera meant.
-   */
+  private val previews by lazy { Previews(activity) }
+
+  /** Size, length and codecs of a photo, video or song, for Info. */
+  @Command
+  fun mediaInfo(invoke: Invoke) {
+    val args = invoke.parseArgs(PathArgs::class.java)
+    pictures.execute {
+      try {
+        invoke.resolve(previews.mediaInfo(File(args.path)))
+      } catch (e: Exception) {
+        invoke.reject(e.message ?: "could not read this file's details")
+      }
+    }
+  }
+
+  /** A JPEG of one file, no bigger than `size` on its long side, written to
+   *  `out`. See `Previews` for how each kind is made. */
   @Command
   fun thumbnail(invoke: Invoke) {
     val args = invoke.parseArgs(ShrinkArgs::class.java)
     pictures.execute {
       try {
-        val picture = shrink(File(args.path), args.size) ?: return@execute invoke.reject("no picture for this kind of file")
+        val picture = previews.shrink(File(args.path), args.size, args.how) ?: return@execute invoke.reject("no picture for this kind of file")
         File(args.out).outputStream().use { picture.compress(Bitmap.CompressFormat.JPEG, 82, it) }
         picture.recycle()
         invoke.resolve()
@@ -611,68 +624,6 @@ class PhotosPlugin(private val activity: Activity) : Plugin(activity) {
         invoke.reject(e.message ?: "could not make a picture")
       }
     }
-  }
-
-  private fun shrink(file: File, size: Int): Bitmap? {
-    val box = Size(size, size)
-    // Free up lists photos by the library's own address rather than a path.
-    if (file.path.startsWith("content:")) {
-      if (Build.VERSION.SDK_INT < 29) return null
-      return activity.contentResolver.loadThumbnail(Uri.parse(file.path.replaceFirst("content:/", "content://")), box, null)
-    }
-    val mime = mimeOf(file.path)
-    return when {
-      mime.startsWith("image/") ->
-        if (Build.VERSION.SDK_INT >= 29) ThumbnailUtils.createImageThumbnail(file, box, null) else sampled(file, size)
-      mime.startsWith("video/") ->
-        if (Build.VERSION.SDK_INT >= 29) ThumbnailUtils.createVideoThumbnail(file, box, null) else frame(file)
-      mime.startsWith("audio/") -> cover(file)
-      mime == "application/vnd.android.package-archive" -> icon(file, size)
-      else -> null
-    }
-  }
-
-  /** Android 9 and earlier: decode at the nearest power of two above `size`. */
-  private fun sampled(file: File, size: Int): Bitmap? {
-    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-    BitmapFactory.decodeFile(file.path, bounds)
-    var sample = 1
-    while (bounds.outWidth / (sample * 2) >= size && bounds.outHeight / (sample * 2) >= size) sample *= 2
-    return BitmapFactory.decodeFile(file.path, BitmapFactory.Options().apply { inSampleSize = sample })
-  }
-
-  private fun frame(file: File): Bitmap? = MediaMetadataRetriever().run {
-    try {
-      setDataSource(file.path)
-      frameAtTime
-    } finally {
-      release()
-    }
-  }
-
-  private fun cover(file: File): Bitmap? = MediaMetadataRetriever().run {
-    try {
-      setDataSource(file.path)
-      embeddedPicture?.let { BitmapFactory.decodeByteArray(it, 0, it.size) }
-    } finally {
-      release()
-    }
-  }
-
-  /** An installer's icon. Android reads it from the archive only once told
-   *  where the archive is, hence the two source paths. */
-  private fun icon(file: File, size: Int): Bitmap? {
-    val pm = activity.packageManager
-    val info = pm.getPackageArchiveInfo(file.path, 0)?.applicationInfo ?: return null
-    info.sourceDir = file.path
-    info.publicSourceDir = file.path
-    val drawable = info.loadIcon(pm)
-    val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
-    // White behind it, since JPEG has no transparency and black would swallow dark icons.
-    bitmap.eraseColor(android.graphics.Color.WHITE)
-    drawable.setBounds(0, 0, size, size)
-    drawable.draw(Canvas(bitmap))
-    return bitmap
   }
 
   /** A transfer the person started has begun: keep it going with the screen

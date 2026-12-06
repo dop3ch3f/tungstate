@@ -379,6 +379,18 @@
           "markdownDescription": "Denies the insets command without any pre-configured scope."
         },
         {
+          "description": "Enables the media_info command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-media-info",
+          "markdownDescription": "Enables the media_info command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the media_info command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-media-info",
+          "markdownDescription": "Denies the media_info command without any pre-configured scope."
+        },
+        {
           "description": "Enables the open command without any pre-configured scope.",
           "type": "string",
           "const": "allow-open",
@@ -415,10 +427,10 @@
           "markdownDescription": "Denies the summary command without any pre-configured scope."
         },
         {
-          "description": "Read what is in the photo library and on shared storage, and ask for access to both.\n#### This default permission set includes:\n\n- `allow-access`\n- `allow-ask`\n- `allow-summary`\n- `allow-files-access`\n- `allow-ask-files`\n- `allow-categories`\n- `allow-category-files`\n- `allow-share`\n- `allow-open`\n- `allow-insets`",
+          "description": "Read what is in the photo library and on shared storage, and ask for access to both.\n#### This default permission set includes:\n\n- `allow-access`\n- `allow-ask`\n- `allow-summary`\n- `allow-files-access`\n- `allow-ask-files`\n- `allow-categories`\n- `allow-category-files`\n- `allow-share`\n- `allow-open`\n- `allow-insets`\n- `allow-media-info`",
           "type": "string",
           "const": "default",
-          "markdownDescription": "Read what is in the photo library and on shared storage, and ask for access to both.\n#### This default permission set includes:\n\n- `allow-access`\n- `allow-ask`\n- `allow-summary`\n- `allow-files-access`\n- `allow-ask-files`\n- `allow-categories`\n- `allow-category-files`\n- `allow-share`\n- `allow-open`\n- `allow-insets`"
+          "markdownDescription": "Read what is in the photo library and on shared storage, and ask for access to both.\n#### This default permission set includes:\n\n- `allow-access`\n- `allow-ask`\n- `allow-summary`\n- `allow-files-access`\n- `allow-ask-files`\n- `allow-categories`\n- `allow-category-files`\n- `allow-share`\n- `allow-open`\n- `allow-insets`\n- `allow-media-info`"
         }
       ]
     }

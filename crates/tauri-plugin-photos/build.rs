@@ -10,6 +10,7 @@ const COMMANDS: &[&str] = &[
     "share",
     "open",
     "insets",
+    "media_info",
 ];
 
 fn main() {

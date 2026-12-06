@@ -41,6 +41,9 @@ tauri-plugin-dialog = { workspace = true }
 # there is no library, so the app is built the same way everywhere.
 tauri-plugin-photos = { path = "../tauri-plugin-photos" }
 tracing = { workspace = true }
+# Shrinking the pictures previews find inside RAW, EPUB and Office files.
+image = { workspace = true }
+zip = { workspace = true }
 mdns-sd = { workspace = true }
 if-addrs = { workspace = true }
 tracing-subscriber = { workspace = true }

@@ -71,6 +71,9 @@ notify-debouncer-full = "0.5"
 # Decoding pictures, so two renditions of one photo can be recognised as one
 # photo. Default features minus the formats nothing here will meet.
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "gif", "webp", "tiff", "bmp", "ico"] }
+# Covers inside EPUB, comic and Office files, for previews. Reading only,
+# deflate in pure Rust.
+zip = { version = "4.6", default-features = false, features = ["deflate-flate2"] }
 # Demuxing and decoding sound in pure Rust, including the audio track of an
 # mp4, which is the cheapest honest fingerprint of a re-encoded video.
 symphonia = { version = "0.6", features = ["aac", "alac", "isomp4", "mp3", "mkv", "flac", "ogg", "vorbis", "wav", "adpcm", "pcm"] }

@@ -10,7 +10,7 @@ import { bytes, duration, plural } from "../../lib/format";
 import { useTransfer } from "../../state/useTransfer";
 import { nameOf } from "../lib/paths";
 import { isMoving, markOf, percentOf, rowWord, tally, unfinished } from "../lib/progress";
-import { rowsInView, useScroll } from "../lib/virtual";
+import { useScroll, useSpan } from "../lib/virtual";
 import { useClipboard } from "../state/useClipboard";
 import PButton from "../ui/PButton.vue";
 import PScene from "../ui/PScene.vue";
@@ -70,7 +70,7 @@ const rest = computed(() => (ended.value?.summary?.cancelled ? unfinished(run.va
 const LINE = 60;
 const box = ref<HTMLElement | null>(null);
 const scroll = useScroll(box);
-const span = computed(() => rowsInView(scroll.top.value, scroll.height.value, LINE, rows.value.length));
+const span = useSpan(scroll, () => LINE, () => rows.value.length);
 const drawn = computed(() => rows.value.slice(span.value[0], span.value[1]));
 // A lookup, not an interpolated class: `check-css.mjs` must see every mark.
 const MARK = { waiting: "m-waiting", sending: "m-sending", checking: "m-checking", done: "m-done", same: "m-same", held: "m-held", failed: "m-failed" } as const;
@@ -84,13 +84,31 @@ const reasonOf = (r: { path: string; detail: string | null }) => r.detail ?? why
 const reasons = computed(() => (ended.value?.summary?.failures ?? []).slice(0, 5).map((f) => `${nameOf(f.path) || f.path}: ${f.reason}`).join("\n"));
 
 // Follows the file being sent, one line of what just finished above it,
-// unless a finger has been on the list in the last few seconds.
-let touched = 0;
-const hands = () => (touched = Date.now());
+// but never while someone is reading the list: not with a finger on it, not
+// while a flick is still gliding, and not for a few seconds after either.
+let fingers = false;
+let lastHand = 0;
+/** The scroll position this screen set itself, so its own scroll event is
+ *  not taken for a person's. */
+let ours = -1;
+const hands = () => (lastHand = Date.now());
+function handsOn() {
+  fingers = true;
+  hands();
+}
+function handsOff() {
+  fingers = false;
+  hands();
+}
+function scrolled() {
+  if (box.value && Math.abs(box.value.scrollTop - ours) > 1) hands();
+}
 const busyAt = computed(() => rows.value.findIndex((r) => isMoving(r.state)));
 watch(busyAt, (at) => {
-  if (at < 0 || !box.value || Date.now() - touched < 4000) return;
+  if (at < 0 || !box.value || fingers || Date.now() - lastHand < 4000) return;
   box.value.scrollTop = Math.max(0, (at - 1) * LINE);
+  // Read back: near the end the browser stops short of what was asked.
+  ours = box.value.scrollTop;
 });
 
 async function again() {
@@ -144,10 +162,10 @@ function pause() {
       <PTrouble v-if="t.problem.value" :error="t.problem.value" :where="run.to" />
     </div>
 
-    <div v-show="rows.length" ref="box" class="files" @touchstart.passive="hands" @wheel.passive="hands">
+    <div v-show="rows.length" ref="box" class="files" @touchstart.passive="handsOn" @touchend.passive="handsOff" @touchcancel.passive="handsOff" @wheel.passive="hands" @scroll.passive="scrolled">
       <div class="spacer" :style="{ height: `${rows.length * LINE}px` }">
         <ul class="slice" :style="{ transform: `translateY(${span[0] * LINE}px)` }">
-          <li v-for="(r, i) in drawn" :key="`${span[0] + i}:${r.path}`" class="file" :class="{ going: isMoving(r.state) }">
+          <li v-for="r in drawn" :key="r.path" class="file" :class="{ going: isMoving(r.state) }">
             <span class="mark" :class="MARK[markOf(r.state)]" aria-hidden="true">{{ GLYPH[markOf(r.state)] }}</span>
             <span class="name">{{ nameOf(r.path) || r.path }}</span>
             <span class="size">{{ bytes(r.size) }}</span>

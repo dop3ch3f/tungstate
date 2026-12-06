@@ -11,4 +11,5 @@ permissions = [
     "allow-share",
     "allow-open",
     "allow-insets",
+    "allow-media-info",
 ]

@@ -67,6 +67,7 @@ struct Shrink<'a> {
     path: &'a str,
     size: u32,
     out: std::borrow::Cow<'a, str>,
+    how: &'a str,
 }
 
 impl<R: Runtime> Photos<R> {
@@ -214,9 +215,26 @@ impl<R: Runtime> Photos<R> {
     /// # Errors
     /// The phone's code failed, or it has no picture for this kind of file.
     pub fn thumbnail(&self, path: &str, size: u32, out: &Path) -> Result<()> {
+        self.thumbnail_as(path, size, out, "auto")
+    }
+
+    /// As [`Self::thumbnail`], told how to read the file: `"auto"` by its
+    /// ending, `"text"` drawn as a page, or `"start"` for a video holding only
+    /// its first frames (a partial copy of one on a connection).
+    ///
+    /// # Errors
+    /// The phone's code failed, or has no picture for this kind of file.
+    pub fn thumbnail_as(&self, path: &str, size: u32, out: &Path, how: &str) -> Result<()> {
         let out = out.to_string_lossy();
-        self.0
-            .run_mobile_plugin::<()>("thumbnail", Shrink { path, size, out })?;
+        self.0.run_mobile_plugin::<()>(
+            "thumbnail",
+            Shrink {
+                path,
+                size,
+                out,
+                how,
+            },
+        )?;
         Ok(())
     }
 

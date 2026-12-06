@@ -80,20 +80,74 @@ export function folderLook(path: string, volumes: (Top & { removable: boolean })
 export const CATEGORY_LABEL = Object.fromEntries(CATEGORIES.map((c) => [c.id, c.label])) as Record<Category, string>;
 
 const PICTURE = /\.(jpe?g|png|gif|webp|heic|heif|bmp|avif|tiff?)$/i;
-const MOVING = /\.(mp4|mov|m4v|mkv|webm|3gp|avi)$/i;
-const SOUND = /\.(mp3|m4a|flac|ogg|opus|wav|aac)$/i;
 
 /** A photo the viewer can show. */
 export const isPicture = (name: string): boolean => PICTURE.test(name);
 
-/**
- * Whether asking for a preview can come back with one. On this phone, the
- * system draws photos, video frames, song covers and app icons; on a
- * connection only photos are worth the network read.
- */
+/** Every ending a preview can be made for, here and on a connection. Kept in
+ *  step with `previews/peek.rs`, which makes them; an ending missing here is
+ *  never asked for, and one missing there is asked for and refused. */
+const PREVIEWED = new Set(
+  [
+    // pictures and camera RAW
+    "jpg jpeg png gif webp heic heif bmp avif tif tiff",
+    "dng cr2 cr3 nef nrw arw srf sr2 orf rw2 raf pef srw 3fr erf kdc mrw x3f svg",
+    // video and sound
+    "mp4 mov m4v mkv webm 3gp 3g2 avi ts mts m2ts mpg mpeg wmv flv ogv",
+    "mp3 m4a m4b flac ogg oga opus wav aac wma aif aiff amr",
+    // installers, documents and text
+    "apk pdf epub cbz docx xlsx pptx odt ods odp odg pages key numbers",
+    "txt md markdown csv tsv log json xml yaml yml toml ini cfg conf srt vtt ass ssa lrc nfo",
+    "html htm css js mjs py rs java kt c h cpp hpp swift go sh sql gradle properties",
+  ].flatMap((line) => line.split(" ")),
+);
+
+/** A file's ending, lower case, or "" for none. */
+export const endingOf = (name: string): string => {
+  const dot = name.lastIndexOf(".");
+  return dot > 0 ? name.slice(dot + 1).toLowerCase() : "";
+};
+
+/** Whether asking for a preview can come back with one. */
 export function hasPicture(e: { name: string; is_dir: boolean; path: string }): boolean {
-  if (e.is_dir) return false;
-  // `name:path` is a connection; `content://` is this phone's photo library.
-  if (/^[^/:]+:(?!\/\/)/.test(e.path)) return PICTURE.test(e.name);
-  return PICTURE.test(e.name) || MOVING.test(e.name) || SOUND.test(e.name) || /\.apk$/i.test(e.name);
+  return !e.is_dir && PREVIEWED.has(endingOf(e.name));
+}
+
+/** The badge a file's tile carries while it has no picture: its ending, as
+ *  people say it ("ZIP", "PDF"), cut to fit. Nothing for a file without one. */
+export const badgeOf = (e: Named): string => (e.is_dir ? "" : endingOf(e.name).slice(0, 4).toUpperCase());
+
+const WORD: Record<string, string> = {
+  Video: "video",
+  Image: "picture",
+  "Raw image": "RAW photo",
+  Audio: "audio",
+  Archive: "archive",
+  Document: "document",
+  Sheet: "spreadsheet",
+  Project: "project",
+};
+
+/** Endings the shared kind list does not name, or names too broadly. */
+const END_WORD: Record<string, string> = {
+  apk: "app installer",
+  epub: "book",
+  cbz: "comic",
+  pptx: "slides",
+  ppt: "slides",
+  key: "slides",
+  odp: "slides",
+  svg: "drawing",
+  txt: "text",
+  srt: "subtitles",
+  vtt: "subtitles",
+  ass: "subtitles",
+};
+
+/** What a file is, in words: "MP4 video", "NEF RAW photo", "ZIP archive". */
+export function typeOf(e: Named): string {
+  if (e.is_dir) return "Folder";
+  const end = endingOf(e.name);
+  if (!end) return "File";
+  return `${end.toUpperCase()} ${END_WORD[end] ?? WORD[kind(e)] ?? "file"}`;
 }

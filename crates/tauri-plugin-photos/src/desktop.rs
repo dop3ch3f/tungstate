@@ -115,6 +115,12 @@ impl<R: Runtime> Photos<R> {
     }
 
     /// # Errors
+    /// Always, as [`Self::thumbnail`].
+    pub fn thumbnail_as(&self, _path: &str, _size: u32, _out: &Path, _how: &str) -> Result<()> {
+        Err(Error::NoLibrary)
+    }
+
+    /// # Errors
     /// Always: there is no screen lock to hold off here.
     pub fn keep_awake(&self, _on: bool) -> Result<()> {
         Err(Error::NoLibrary)

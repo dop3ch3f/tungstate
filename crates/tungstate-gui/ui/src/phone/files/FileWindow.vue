@@ -21,12 +21,13 @@ import { computed, nextTick, onMounted, onUnmounted, ref, shallowRef, watch } fr
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { files, phone, transfers } from "../../engine/commands";
 import type { Fetching, StoredFile } from "../../engine/types";
-import { bytes, kind, plural, when } from "../../lib/format";
+import { bytes, plural, when } from "../../lib/format";
 import Pixels from "../../ui/Pixels.vue";
 import { useBack } from "../lib/back";
-import { artOf, CATEGORY_LABEL, isPicture } from "../lib/look";
+import { artOf, CATEGORY_LABEL, endingOf, isPicture, typeOf } from "../lib/look";
 import { connectionOf, crumbs, nameOf, parentOf, placeName, topOf } from "../lib/paths";
-import { rowsInView, useScroll } from "../lib/virtual";
+import { mediaRows } from "../lib/media";
+import { useScroll, useSpan } from "../lib/virtual";
 import { useClipboard, type Op } from "../state/useClipboard";
 import { useStorage } from "../state/useStorage";
 import { useWindows, type Place, type Sort, type View } from "../state/useWindows";
@@ -233,7 +234,7 @@ const rowHeight = computed(() => {
   return Math.round(cell + 50);
 });
 const rows = computed(() => Math.ceil(shown.value.length / columns.value));
-const span = computed(() => rowsInView(scroll.top.value, scroll.height.value, rowHeight.value, rows.value));
+const span = useSpan(scroll, () => rowHeight.value, () => rows.value);
 const drawn = computed(() => shown.value.slice(span.value[0] * columns.value, span.value[1] * columns.value));
 /** Placeholder rows while the first listing of a place is on its way: one
  *  screenful, in the shape of the view, so the page does not sit empty. */
@@ -409,6 +410,20 @@ function closeSheet() {
 
 /** Info about the one ticked or the one in the viewer. */
 const infoFor = computed(() => about.value ?? (pickedEntries.value.length === 1 ? pickedEntries.value[0]! : null));
+/** Size, length and codecs, for a photo, video or song on this phone. The
+ *  phone reads them from the file; a connection's would mean fetching it. */
+const media = ref<[string, string][]>([]);
+watch(infoFor, async (e) => {
+  media.value = [];
+  const art = e && !e.is_dir ? artOf(e) : null;
+  if (!e || !art || !["photo", "video", "music"].includes(art) || connectionOf(e.path) !== null) return;
+  try {
+    const rows = mediaRows(await phone.mediaInfo(e.path));
+    if (infoFor.value?.path === e.path) media.value = rows;
+  } catch {
+    // Desktop, or a file the phone cannot read: the rows above still say what it is.
+  }
+});
 const whereOf = (e: Entry) => {
   const up = parentOf(e.path);
   return up ? placeName(up, store.tops.value) : "";
@@ -449,7 +464,7 @@ function touchEnd() {
 
 const placeLabel = computed(() => (folder.value ? (connectionOf(folder.value) ?? top.value?.label ?? "this phone") : "this phone"));
 const sub = (e: Entry) => [e.is_dir ? null : bytes(e.size), e.modified ? when(e.modified) : null].filter(Boolean).join(" · ") || (e.is_dir ? "Folder" : "");
-const kindLine = (e: Entry) => (e.is_dir ? "Folder" : [bytes(e.size), kind(e)].join(" · "));
+const kindLine = (e: Entry) => (e.is_dir ? "Folder" : [bytes(e.size), typeOf(e)].join(" · "));
 const progress = (e: Entry) => (fetching.value?.path === e.path ? fetching.value : null);
 </script>
 
@@ -606,10 +621,12 @@ const progress = (e: Entry) => (fetching.value?.path === e.path ? fetching.value
     <PSheet v-if="sheet === 'info' && infoFor" :title="infoFor.name" @close="closeSheet">
       <div class="ihead">
         <PThumb :name="infoFor.name" :path="infoFor.path" :is-dir="infoFor.is_dir" :size="72" />
-        <span class="quiet">{{ infoFor.is_dir ? "Folder" : kind(infoFor) }}</span>
+        <span class="quiet">{{ typeOf(infoFor) }}</span>
       </div>
       <dl class="props">
+        <template v-if="!infoFor.is_dir"><dt>Type</dt><dd>{{ typeOf(infoFor) }}<template v-if="endingOf(infoFor.name)"> (.{{ endingOf(infoFor.name) }})</template></dd></template>
         <template v-if="!infoFor.is_dir"><dt>Size</dt><dd>{{ bytes(infoFor.size) }}</dd></template>
+        <template v-for="[label, value] in media" :key="label"><dt>{{ label }}</dt><dd>{{ value }}</dd></template>
         <template v-if="infoFor.modified"><dt>Changed</dt><dd>{{ when(infoFor.modified) }}</dd></template>
         <dt>Where</dt><dd>{{ whereOf(infoFor) }}</dd>
       </dl>
