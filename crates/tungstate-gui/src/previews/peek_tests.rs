@@ -2,7 +2,7 @@
 #![allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
 
 use std::io::Cursor;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use tungstate_backend::local::LocalBackend;
 
@@ -213,6 +213,94 @@ fn a_phone_video_on_a_connection_needs_its_index_and_first_frames_only() {
     assert_eq!(local[moov..], video[moov..]);
     let first = usize::try_from(mdat_at).unwrap();
     assert_eq!(local[first..first + 1024], video[first..first + 1024]);
+}
+
+fn ffmpeg(args: &[&str]) -> bool {
+    std::process::Command::new("ffmpeg")
+        .args(["-v", "error", "-y"])
+        .args(args)
+        .status()
+        .is_ok_and(|s| s.success())
+}
+
+/// A clip as phones make them: index last, sound interleaved, and noise so
+/// the key frames are as big as a real scene's.
+fn phone_clip(into: &Path, size: &str, secs: &str, video: &[&str]) {
+    let picture = format!("testsrc2=size={size}:rate=30,noise=alls=30:allf=t");
+    let mut args = vec![
+        "-f",
+        "lavfi",
+        "-i",
+        &picture,
+        "-f",
+        "lavfi",
+        "-i",
+        "sine=f=440",
+    ];
+    args.extend(["-t", secs]);
+    args.extend(video);
+    args.extend(["-c:a", "aac", into.to_str().unwrap()]);
+    assert!(ffmpeg(&args), "could not make {}", into.display());
+}
+
+/// Real videos must give a first frame from their sparse copy. Needs
+/// `ffmpeg`, and encodes ~100 MB of video: run with `--ignored`.
+#[test]
+#[ignore = "needs ffmpeg; encodes ~100 MB of video"]
+fn real_phone_videos_show_their_first_frame_from_a_sparse_copy() {
+    assert!(ffmpeg(&["-version"]), "ffmpeg is not on PATH");
+    let dir = tempfile::tempdir().unwrap();
+    let h264 = ["-c:v", "libx264", "-preset", "ultrafast", "-b:v", "30M"];
+    let hevc = [
+        "-c:v",
+        "libx265",
+        "-preset",
+        "ultrafast",
+        "-x265-params",
+        "log-level=error",
+        "-b:v",
+        "60M",
+        "-tag:v",
+        "hvc1",
+    ];
+    phone_clip(&dir.path().join("h264-1080p.mp4"), "1920x1080", "6", &h264);
+    phone_clip(&dir.path().join("hevc-4k.mp4"), "3840x2160", "3", &hevc);
+    phone_clip(&dir.path().join("h264-1080p.mkv"), "1920x1080", "6", &h264);
+
+    let backend = LocalBackend::new(dir.path().to_path_buf());
+    for name in ["h264-1080p.mp4", "hevc-4k.mp4", "h264-1080p.mkv"] {
+        let at = PathBuf::from(name);
+        let len = std::fs::metadata(dir.path().join(name)).unwrap().len();
+        assert!(
+            len > WHOLE_BELOW,
+            "{name} is only {len} bytes, too small to be read in part"
+        );
+        let pieces = pieces_needed(&backend, &at, len, Kind::Moving);
+        let fetched: u64 = pieces.iter().map(|(_, l)| l).sum();
+        let copy = dir.path().join(format!("part-{name}"));
+        sparse_copy(&backend, &at, len, &pieces, &copy).unwrap();
+
+        // Key frames only, one thread, as Android's frame grabber stops after
+        // the key frame. ffmpeg still reads on into the holes and complains,
+        // so the frame written is what counts, not how it exits.
+        let frame = dir.path().join(format!("{name}.png"));
+        ffmpeg(&[
+            "-skip_frame",
+            "nokey",
+            "-threads",
+            "1",
+            "-i",
+            copy.to_str().unwrap(),
+            "-frames:v",
+            "1",
+            frame.to_str().unwrap(),
+        ]);
+        assert!(
+            std::fs::metadata(&frame).is_ok_and(|m| m.len() > 0),
+            "no first frame from the part of {name} read ({fetched} of {len} bytes)"
+        );
+        assert!(fetched < len / 2, "{name}: fetched {fetched} of {len}");
+    }
 }
 
 #[test]

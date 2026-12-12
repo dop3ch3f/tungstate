@@ -21,10 +21,11 @@ use std::collections::{HashMap, HashSet};
 use std::path::{Component, Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Condvar, Mutex};
+use std::time::Duration;
 
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, Runtime};
-use tungstate_backend::Backend;
+use tungstate_backend::{Backend, Meta};
 use tungstate_execute::thumbs::Thumbs;
 use tungstate_journal::Journal;
 use tungstate_journal::ends::connection_prefix;
@@ -48,6 +49,19 @@ const MOST_FETCHED: u64 = 40 * 1024 * 1024;
 /// Pictures made from connections at once. Each holds a network read open,
 /// and an SMB server answers requests on one connection in turn anyway.
 const AT_ONCE_REMOTE: usize = 3;
+/// How long a picture from a connection waits for its turn before the window
+/// is told to ask again. A server that has stopped answering holds a turn for
+/// as long as its connection takes to give up, and every ask behind it would
+/// otherwise hold a thread waiting.
+const TURN_WAIT: Duration = Duration::from_secs(10);
+/// When to ask again after a connection could not be reached.
+const UNREACHED_AFTER_SECS: u64 = 15;
+/// The longest a request for a picture waits on it being made. Android's web
+/// view drops an answer that takes 30 s, and a 4K clip on a NAS, or a decoder
+/// trying several ways, can take longer; the picture goes on being made, and
+/// the window is told to ask again.
+const ANSWER_WITHIN: Duration = Duration::from_secs(8);
+const STILL_MAKING_SECS: u64 = 2;
 
 /// What the pictures need between requests.
 pub struct Previews {
@@ -59,11 +73,8 @@ pub struct Previews {
     backends: Mutex<HashMap<String, Arc<dyn Backend>>>,
     remote: Gate,
     made: AtomicUsize,
-    /// Cache names of pictures that could not be made this session. A video
-    /// the phone cannot decode costs a few hundred milliseconds of a decoder
-    /// thread every time; asked again by a list, it is answered at once. The
-    /// name holds the file's size and time, so a changed file is tried again.
-    failed: Mutex<HashSet<String>>,
+    misses: Mutex<Misses>,
+    making: Jobs<Made>,
 }
 
 impl Previews {
@@ -80,7 +91,11 @@ impl Previews {
             backends: Mutex::new(HashMap::new()),
             remote: Gate::new(AT_ONCE_REMOTE),
             made: AtomicUsize::new(0),
-            failed: Mutex::new(HashSet::new()),
+            misses: Mutex::new(Misses::load(
+                cache_dir.map(|dir| dir.join("pictures").join(MISSES_FILE)),
+                now_secs(),
+            )),
+            making: Jobs::default(),
         }
     }
 
@@ -111,6 +126,265 @@ impl Previews {
         }
         Ok(fresh)
     }
+
+    /// A file's details through the connection's open backend, opening a
+    /// fresh one if the kept one fails: an SMB server ends a session left
+    /// idle, and every picture asked through it after that would fail.
+    fn reach(
+        &self,
+        connection: &str,
+        at: &Path,
+        journal: &Journal,
+    ) -> Result<(Arc<dyn Backend>, Meta), NoPicture> {
+        let unreached = |_| NoPicture::After(UNREACHED_AFTER_SECS);
+        let kept = self.backend(connection, journal).map_err(unreached)?;
+        stat_or_reopen(kept, at, || {
+            self.forget(connection);
+            self.backend(connection, journal)
+        })
+        .map_err(unreached)
+    }
+}
+
+/// `at`'s details through `kept`, or through a fresh backend from `reopen`
+/// when `kept` fails, answering with whichever backend worked.
+fn stat_or_reopen(
+    kept: Arc<dyn Backend>,
+    at: &Path,
+    reopen: impl FnOnce() -> Result<Arc<dyn Backend>, String>,
+) -> Result<(Arc<dyn Backend>, Meta), String> {
+    if let Ok(meta) = kept.stat(at) {
+        return Ok((kept, meta));
+    }
+    let fresh = reopen()?;
+    let meta = fresh.stat(at).map_err(describe)?;
+    Ok((fresh, meta))
+}
+
+/// Why a picture could not be made.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Miss {
+    /// Every way was tried and none can make one: a clip no decoder here
+    /// reads, a document with no cover. Not tried again until the file
+    /// changes, or a week has passed.
+    Never,
+    /// Not now: a decoder that was busy or took too long, a file that would
+    /// not open.
+    Later,
+    /// The connection failed part-way. As [`Miss::Later`], and its open
+    /// backend is dropped so the next try connects afresh.
+    Unreached,
+}
+
+/// What the window is told when there is no picture.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum NoPicture {
+    /// There will not be one; don't ask again.
+    Never,
+    /// Ask again in this many seconds.
+    After(u64),
+}
+
+/// Where pictures that can never be made are listed between sessions, in the
+/// pictures folder. Not a `.jpg`, so trimming the cache leaves it alone.
+const MISSES_FILE: &str = "never.txt";
+/// How long "never" lasts: a system update may bring the codec a clip needs.
+const NEVER_FOR_SECS: u64 = 7 * 24 * 3600;
+/// Waits before each try again after a "not now", in seconds. One more miss
+/// after the last gives up for this session.
+const LATER_STEPS: [u64; 3] = [15, 60, 300];
+/// The most remembered of each kind before the oldest half goes.
+const MOST_MISSES: usize = 10_000;
+
+/// Pictures that could not be made, by cache name. The name holds the file's
+/// size and time, so a changed file is a new name and is tried afresh.
+///
+/// One clip the S24 could not decode was asked for hundreds of times a minute
+/// and kept every decoder busy, so failures must be remembered. But a failure
+/// for want of a free decoder or a working connection says nothing about the
+/// file, and remembering it for the session left good videos on their badge.
+/// Hence two kinds: "never", kept on disk, and "not now", tried again later.
+#[derive(Debug, Default)]
+struct Misses {
+    /// Name → when it was found to have no picture, in seconds since the epoch.
+    never: HashMap<String, u64>,
+    /// Name → misses so far, and the second it may be tried again.
+    later: HashMap<String, (usize, u64)>,
+    /// Missed "not now" too often; left alone until the app starts again.
+    given_up: HashSet<String>,
+    /// Where `never` is kept between sessions.
+    file: Option<PathBuf>,
+}
+
+impl Misses {
+    /// The "never" list kept in `file`, without what has expired by `now`.
+    fn load(file: Option<PathBuf>, now: u64) -> Self {
+        let mut never = HashMap::new();
+        if let Some(text) = file.as_ref().and_then(|f| std::fs::read_to_string(f).ok()) {
+            for line in text.lines() {
+                if let Some((name, at)) = line.split_once(' ')
+                    && let Ok(at) = at.parse::<u64>()
+                    && now.saturating_sub(at) < NEVER_FOR_SECS
+                {
+                    never.insert(name.to_owned(), at);
+                }
+            }
+        }
+        Self {
+            never,
+            file,
+            ..Self::default()
+        }
+    }
+
+    /// What to answer without trying, if `name` is to be left alone now.
+    fn check(&mut self, name: &str, now: u64) -> Option<NoPicture> {
+        if self.given_up.contains(name) {
+            return Some(NoPicture::Never);
+        }
+        if let Some(&at) = self.never.get(name) {
+            if now.saturating_sub(at) < NEVER_FOR_SECS {
+                return Some(NoPicture::Never);
+            }
+            self.never.remove(name);
+        }
+        match self.later.get(name) {
+            Some(&(_, next)) if next > now => Some(NoPicture::After(next - now)),
+            _ => None,
+        }
+    }
+
+    fn made(&mut self, name: &str) {
+        self.later.remove(name);
+    }
+
+    /// Records a miss, and says what to answer.
+    fn missed(&mut self, name: &str, miss: Miss, now: u64) -> NoPicture {
+        if miss == Miss::Never {
+            self.later.remove(name);
+            if self.never.len() >= MOST_MISSES {
+                self.forget_oldest_never();
+            }
+            self.never.insert(name.to_owned(), now);
+            self.write();
+            return NoPicture::Never;
+        }
+        let misses = self.later.get(name).map_or(0, |&(n, _)| n) + 1;
+        if let Some(&wait) = LATER_STEPS.get(misses - 1) {
+            if self.later.len() >= MOST_MISSES {
+                self.later.clear();
+            }
+            self.later.insert(name.to_owned(), (misses, now + wait));
+            return NoPicture::After(wait);
+        }
+        // Not written down: nothing showed the file itself is at fault.
+        self.later.remove(name);
+        if self.given_up.len() >= MOST_MISSES {
+            self.given_up.clear();
+        }
+        self.given_up.insert(name.to_owned());
+        NoPicture::Never
+    }
+
+    fn forget_oldest_never(&mut self) {
+        let mut by_age: Vec<(u64, String)> =
+            self.never.drain().map(|(name, at)| (at, name)).collect();
+        by_age.sort_unstable();
+        let keep = by_age.split_off(by_age.len() / 2);
+        self.never = keep.into_iter().map(|(at, name)| (name, at)).collect();
+    }
+
+    /// Rewrites the file whole. A miss for good is rare (a few broken clips),
+    /// so this is cheaper than it looks, and never leaves a half-written list.
+    fn write(&self) {
+        let Some(file) = &self.file else { return };
+        let mut text = String::with_capacity(self.never.len() * 40);
+        for (name, at) in &self.never {
+            text.push_str(name);
+            text.push(' ');
+            text.push_str(&at.to_string());
+            text.push('\n');
+        }
+        let part = file.with_extension("part");
+        if std::fs::write(&part, text).is_ok() {
+            let _ = std::fs::rename(&part, file);
+        }
+    }
+}
+
+fn now_secs() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs())
+}
+
+type Made = Result<Vec<u8>, NoPicture>;
+
+/// Work running on threads of its own, by key, so asking twice for the same
+/// thing joins the first ask rather than starting it again, and an asker can
+/// stop waiting without stopping the work.
+struct Jobs<T> {
+    running: Arc<Mutex<HashMap<String, Arc<Job<T>>>>>,
+}
+
+struct Job<T> {
+    done: Mutex<Option<T>>,
+    ready: Condvar,
+}
+
+impl<T> Default for Jobs<T> {
+    fn default() -> Self {
+        Self {
+            running: Arc::default(),
+        }
+    }
+}
+
+impl<T: Clone + Send + 'static> Jobs<T> {
+    /// `work`'s answer, if it comes within `wait`; else `None`, and `work`
+    /// carries on. Joins work already running under `key`, in which case
+    /// this `work` is not run.
+    fn within(
+        &self,
+        key: String,
+        wait: Duration,
+        work: impl FnOnce() -> T + Send + 'static,
+    ) -> Option<T> {
+        let (job, fresh) = {
+            let mut running = locked(&self.running);
+            if let Some(job) = running.get(&key) {
+                (Arc::clone(job), false)
+            } else {
+                let job = Arc::new(Job {
+                    done: Mutex::new(None),
+                    ready: Condvar::new(),
+                });
+                running.insert(key.clone(), Arc::clone(&job));
+                (job, true)
+            }
+        };
+        if fresh {
+            let (mine, running) = (Arc::clone(&job), Arc::clone(&self.running));
+            std::thread::spawn(move || {
+                let answer = work();
+                // Out of the list first: an ask after this finds the cache.
+                locked(&running).remove(&key);
+                *locked(&mine.done) = Some(answer);
+                mine.ready.notify_all();
+            });
+        }
+        let (done, _) = job
+            .ready
+            .wait_timeout_while(locked(&job.done), wait, |done| done.is_none())
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        done.clone()
+    }
+}
+
+/// A lock, still taken if a thread panicked holding it: what it guards is
+/// only ever replaced whole.
+fn locked<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+    m.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
 /// A counting semaphore: std has none, and this is all of one.
@@ -127,19 +401,21 @@ impl Gate {
         }
     }
 
-    fn enter(&self) -> Pass<'_> {
-        let mut free = self
+    /// A turn, or `None` if none came free within `wait`.
+    fn enter_within(&self, wait: Duration) -> Option<Pass<'_>> {
+        let free = self
             .free
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        while *free == 0 {
-            free = self
-                .freed
-                .wait(free)
-                .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let (mut free, _) = self
+            .freed
+            .wait_timeout_while(free, wait, |free| *free == 0)
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if *free == 0 {
+            return None;
         }
         *free -= 1;
-        Pass(self)
+        Some(Pass(self))
     }
 }
 
@@ -227,8 +503,26 @@ pub fn serve<R: Runtime>(app: &AppHandle<R>, raw_query: &str) -> tauri::http::Re
     let Some(state) = app.try_state::<App>() else {
         return no_picture();
     };
-    match picture(app, &state, &path, edge(size)) {
-        Some(bytes) => tauri::http::Response::builder()
+    let edge = edge(size);
+    let maker = app.clone();
+    let made = state
+        .previews
+        .making
+        .within(format!("e{edge}:{path}"), ANSWER_WITHIN, move || {
+            let state = maker.state::<App>();
+            let began = std::time::Instant::now();
+            let made = picture(&maker, &state, &path, edge);
+            // What the phone's own log can't say: why a file shows its badge.
+            let took = began.elapsed();
+            if made.is_err() || took > Duration::from_secs(5) {
+                let answer = made.as_ref().map(Vec::len);
+                tracing::info!("picture of {path} at {edge}: {answer:?} in {took:.1?}");
+            }
+            made
+        });
+    match made {
+        None => still_making(),
+        Some(Ok(bytes)) => tauri::http::Response::builder()
             // JPEG mostly; an SVG is served as itself.
             .header("Content-Type", peek::content_type(&bytes))
             // Named by size and mtime, so a cached answer is never stale.
@@ -238,7 +532,8 @@ pub fn serve<R: Runtime>(app: &AppHandle<R>, raw_query: &str) -> tauri::http::Re
             .header("Access-Control-Allow-Origin", "*")
             .body(bytes)
             .unwrap_or_else(|_| no_picture()),
-        None => no_picture(),
+        Some(Err(NoPicture::Never)) => no_picture(),
+        Some(Err(NoPicture::After(secs))) => try_later(secs),
     }
 }
 
@@ -253,17 +548,38 @@ fn no_picture() -> tauri::http::Response<Vec<u8>> {
         .unwrap_or_default()
 }
 
-/// How many failures are remembered before the list starts over.
-const MOST_FAILED: usize = 10_000;
+/// "Still being made; ask again shortly". Not a miss: the window does not
+/// count it against the file.
+fn still_making() -> tauri::http::Response<Vec<u8>> {
+    tauri::http::Response::builder()
+        .status(202)
+        .header("Retry-After", STILL_MAKING_SECS.to_string())
+        .header("Access-Control-Allow-Origin", "*")
+        .header("Access-Control-Expose-Headers", "Retry-After")
+        .body(Vec::new())
+        .unwrap_or_default()
+}
+
+/// "No picture yet; ask again in `secs` seconds". The window keeps the
+/// file's mark meanwhile and asks again only if the row is still showing.
+fn try_later(secs: u64) -> tauri::http::Response<Vec<u8>> {
+    tauri::http::Response::builder()
+        .status(503)
+        .header("Retry-After", secs.to_string())
+        .header("Access-Control-Allow-Origin", "*")
+        .header("Access-Control-Expose-Headers", "Retry-After")
+        .body(Vec::new())
+        .unwrap_or_default()
+}
 
 fn picture<R: Runtime>(
     app: &AppHandle<R>,
     state: &App,
     location: &str,
     edge: u32,
-) -> Option<Vec<u8>> {
+) -> Result<Vec<u8>, NoPicture> {
     let previews = &state.previews;
-    let cache = previews.cache.as_ref()?;
+    let cache = previews.cache.as_ref().ok_or(NoPicture::Never)?;
     let remote = if location.starts_with("content:") {
         None
     } else {
@@ -275,58 +591,65 @@ fn picture<R: Runtime>(
     // An id is never reused for another photo, so it needs no size or mtime.
     if location.starts_with("content://media/") {
         if !cfg!(mobile) {
-            return None;
+            return Err(NoPicture::Never);
         }
         let name = Thumbs::name(&format!("e{edge}"), location, 0, None);
         if let Ok(bytes) = std::fs::read(cache.at_name(&name)) {
-            return Some(bytes);
+            return Ok(bytes);
         }
-        let bytes = make_local(app, cache, Path::new(location), &name, edge, How::Auto)?;
+        let bytes = remembering(previews, &name, || {
+            make_local(app, cache, Path::new(location), &name, edge, How::Auto)
+        })?;
         let _ = cache.keep(&name, &bytes);
-        return Some(bytes);
+        return Ok(bytes);
     }
 
     let kind = kind_of(location);
     if kind == Kind::None {
-        return None;
+        return Err(NoPicture::Never);
     }
     let (name, bytes) = match remote {
         None => {
             let path = Path::new(location);
             if !allowed_local(path, crate::cache_dir().as_deref()) {
-                return None;
+                return Err(NoPicture::Never);
             }
-            let meta = std::fs::metadata(path).ok()?;
+            let meta = std::fs::metadata(path).map_err(|_| NoPicture::Never)?;
             let mtime = modified_ms(meta.modified().ok());
             let name = Thumbs::name(&format!("e{edge}"), location, meta.len(), mtime);
             if let Ok(bytes) = std::fs::read(cache.at_name(&name)) {
-                return Some(bytes);
+                return Ok(bytes);
             }
             let made = remembering(previews, &name, || {
                 local_kind(app, cache, path, &name, edge, kind)
-            });
-            (name.clone(), made?)
+            })?;
+            (name, made)
         }
         Some((connection, inside)) => {
-            let backend = previews.backend(connection, &state.journal).ok()?;
             let at = Path::new(inside.trim_start_matches('/'));
-            let meta = backend.stat(at).ok()?;
+            let _turn = previews
+                .remote
+                .enter_within(TURN_WAIT)
+                .ok_or(NoPicture::After(5))?;
+            let (backend, meta) = previews.reach(connection, at, &state.journal)?;
             let mtime = modified_ms(meta.modified);
             let name = Thumbs::name(&format!("e{edge}"), location, meta.len, mtime);
             if let Ok(bytes) = std::fs::read(cache.at_name(&name)) {
-                return Some(bytes);
+                return Ok(bytes);
             }
             let far = Far {
                 backend: backend.as_ref(),
                 at,
                 len: meta.len,
             };
-            // A known failure is answered before waiting for a turn.
             let made = remembering(previews, &name, || {
-                let _pass = previews.remote.enter();
-                remote_kind(app, cache, &far, &name, edge, kind)
-            });
-            (name.clone(), made?)
+                let made = remote_kind(app, cache, &far, &name, edge, kind);
+                if made == Err(Miss::Unreached) {
+                    previews.forget(connection);
+                }
+                made
+            })?;
+            (name, made)
         }
     };
     let _ = cache.keep(&name, &bytes);
@@ -334,34 +657,33 @@ fn picture<R: Runtime>(
         let dir = cache.clone();
         std::thread::spawn(move || dir.trim(MOST_CACHED));
     }
-    Some(bytes)
+    Ok(bytes)
 }
 
-/// Runs `make` unless it already failed for `name` this session, and
-/// remembers when it does.
+/// Runs `make` unless `name` is to be left alone for now, and remembers how
+/// it went.
 fn remembering(
     previews: &Previews,
     name: &str,
-    make: impl FnOnce() -> Option<Vec<u8>>,
-) -> Option<Vec<u8>> {
-    let failed = || {
+    make: impl FnOnce() -> Result<Vec<u8>, Miss>,
+) -> Result<Vec<u8>, NoPicture> {
+    let misses = || {
         previews
-            .failed
+            .misses
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
     };
-    if failed().contains(name) {
-        return None;
+    if let Some(answer) = misses().check(name, now_secs()) {
+        return Err(answer);
     }
-    let picture = make();
-    if picture.is_none() {
-        let mut failed = failed();
-        if failed.len() >= MOST_FAILED {
-            failed.clear();
+    // Not under the lock: a picture can take seconds to make.
+    match make() {
+        Ok(picture) => {
+            misses().made(name);
+            Ok(picture)
         }
-        failed.insert(name.to_owned());
+        Err(miss) => Err(misses().missed(name, miss, now_secs())),
     }
-    picture
 }
 
 fn modified_ms(at: Option<std::time::SystemTime>) -> Option<i64> {
@@ -401,7 +723,7 @@ fn make_local<R: Runtime>(
     name: &str,
     edge: u32,
     how: How,
-) -> Option<Vec<u8>> {
+) -> Result<Vec<u8>, Miss> {
     #[cfg(mobile)]
     {
         let out = cache.at_name(&format!("{name}.part"));
@@ -411,22 +733,52 @@ fn make_local<R: Runtime>(
             &out,
             how.word(),
         );
-        if let Err(e) = &made {
-            tracing::debug!("no picture of {}: {e}", path.display());
-        }
-        let bytes = made.ok().and_then(|()| std::fs::read(&out).ok());
+        let bytes = match made {
+            Ok(()) => std::fs::read(&out).map_err(|_| Miss::Later),
+            Err(e) => {
+                tracing::debug!("no picture of {}: {e}", path.display());
+                Err(miss_of(&e))
+            }
+        };
         let _ = std::fs::remove_file(&out);
         bytes
     }
     #[cfg(desktop)]
     {
         if how != How::Auto || kind_of(&path.to_string_lossy()) != Kind::Picture {
-            return None;
+            return Err(Miss::Never);
         }
         tungstate_likeness::look(path, tungstate_likeness::Kind::Picture, true)
-            .ok()?
-            .thumb
+            .ok()
+            .and_then(|look| look.thumb)
+            .ok_or(Miss::Never)
     }
+}
+
+/// The phone's code says "never" when every way to a picture ran and none
+/// could make one; anything else (a time limit, a busy decoder, an older
+/// build that does not say) is only "not now".
+#[cfg(mobile)]
+fn miss_of(e: &tauri_plugin_photos::Error) -> Miss {
+    use tauri::plugin::mobile::PluginInvokeError;
+    match e {
+        tauri_plugin_photos::Error::PluginInvoke(PluginInvokeError::InvokeRejected(r))
+            if r.code.as_deref() == Some("never") =>
+        {
+            Miss::Never
+        }
+        _ => Miss::Later,
+    }
+}
+
+/// Reading failed: not the file's fault, or not yet known to be.
+fn later<E>(_: E) -> Miss {
+    Miss::Later
+}
+
+/// Reading through a connection failed.
+fn unreached<E>(_: E) -> Miss {
+    Miss::Unreached
 }
 
 /// A picture of a local file, each kind its own way.
@@ -437,41 +789,46 @@ fn local_kind<R: Runtime>(
     name: &str,
     edge: u32,
     kind: Kind,
-) -> Option<Vec<u8>> {
-    let head = |len: u64| -> Option<Vec<u8>> {
+) -> Result<Vec<u8>, Miss> {
+    let head = |len: u64| -> Result<Vec<u8>, Miss> {
         let mut bytes = Vec::new();
         std::io::Read::read_to_end(
-            &mut std::io::Read::take(std::fs::File::open(path).ok()?, len),
+            &mut std::io::Read::take(std::fs::File::open(path).map_err(later)?, len),
             &mut bytes,
         )
-        .ok()?;
-        Some(bytes)
+        .map_err(later)?;
+        Ok(bytes)
     };
     match kind {
-        Kind::Raw => head(peek::RAW_HEAD)
-            .and_then(|h| raw_picture(&h, edge))
+        Kind::Raw => match raw_picture(&head(peek::RAW_HEAD)?, edge) {
+            Some(picture) => Ok(picture),
             // Android decodes DNG itself, should the RAW carry no JPEG.
-            .or_else(|| make_local(app, cache, path, name, edge, How::Auto)),
-        Kind::Svg => (std::fs::metadata(path).ok()?.len() <= peek::MOST_SVG)
-            .then(|| head(peek::MOST_SVG))
-            .flatten()
-            .filter(|b| peek::is_svg(b)),
+            None => make_local(app, cache, path, name, edge, How::Auto),
+        },
+        Kind::Svg => {
+            if std::fs::metadata(path).map_err(later)?.len() > peek::MOST_SVG {
+                return Err(Miss::Never);
+            }
+            Some(head(peek::MOST_SVG)?)
+                .filter(|b| peek::is_svg(b))
+                .ok_or(Miss::Never)
+        }
         Kind::Zipped => {
-            let cover =
-                peek::picture_in_zip(std::fs::File::open(path).ok()?, &path.to_string_lossy())?;
-            Some(peek::shrink(&peek::decode(&cover)?, edge))
+            let file = std::fs::File::open(path).map_err(later)?;
+            peek::picture_in_zip(file, &path.to_string_lossy())
+                .and_then(|cover| peek::decode(&cover))
+                .map(|cover| peek::shrink(&cover, edge))
+                .ok_or(Miss::Never)
         }
         Kind::Text => make_local(app, cache, path, name, edge, How::Text),
-        Kind::Sound => {
-            let first = head(16)?;
-            head(peek::tag_len(&first))
-                .and_then(|h| tag_picture(&h, edge))
-                .or_else(|| make_local(app, cache, path, name, edge, How::Auto))
-        }
+        Kind::Sound => match tag_picture(&head(peek::tag_len(&head(16)?))?, edge) {
+            Some(cover) => Ok(cover),
+            None => make_local(app, cache, path, name, edge, How::Auto),
+        },
         Kind::Picture | Kind::Moving | Kind::Installer | Kind::Pdf => {
             make_local(app, cache, path, name, edge, How::Auto)
         }
-        Kind::None => None,
+        Kind::None => Err(Miss::Never),
     }
 }
 
@@ -491,35 +848,46 @@ fn remote_kind<R: Runtime>(
     name: &str,
     edge: u32,
     kind: Kind,
-) -> Option<Vec<u8>> {
+) -> Result<Vec<u8>, Miss> {
     let Far { backend, at, len } = *far;
     // Written under the cache folder with the file's own ending, so the
     // phone's decoder knows what it is looking at, and removed after.
     let scratch = |what: &str, end: &str| cache.at_name(&format!("{name}.{what}.{end}"));
-    let via_scratch = |file: &Path, how: How, written: std::io::Result<()>| {
-        let bytes = written
-            .ok()
-            .and_then(|()| make_local(app, cache, file, name, edge, how));
+    let via_scratch = |file: &Path, how: How, written: Result<(), Miss>| {
+        let bytes = written.and_then(|()| make_local(app, cache, file, name, edge, how));
         let _ = std::fs::remove_file(file);
         bytes
     };
     let end = ending(&at.to_string_lossy());
     match kind {
         Kind::Picture => make_remote(app, cache, far, name, edge),
-        Kind::Raw => raw_picture(&backend.read_prefix(at, peek::RAW_HEAD).ok()?, edge),
-        Kind::Svg => (len <= peek::MOST_SVG)
-            .then(|| backend.read_prefix(at, peek::MOST_SVG).ok())
-            .flatten()
-            .filter(|b| peek::is_svg(b)),
+        Kind::Raw => raw_picture(
+            &backend.read_prefix(at, peek::RAW_HEAD).map_err(unreached)?,
+            edge,
+        )
+        .ok_or(Miss::Never),
+        Kind::Svg => {
+            if len > peek::MOST_SVG {
+                return Err(Miss::Never);
+            }
+            Some(backend.read_prefix(at, peek::MOST_SVG).map_err(unreached)?)
+                .filter(|b| peek::is_svg(b))
+                .ok_or(Miss::Never)
+        }
+        // A read that failed and a file with no cover look alike from here,
+        // so this is only ever "not now": a few tries, then left alone.
         Kind::Zipped => {
-            let cover =
-                peek::picture_in_zip(peek::Ranged::new(backend, at, len), &at.to_string_lossy())?;
-            Some(peek::shrink(&peek::decode(&cover)?, edge))
+            peek::picture_in_zip(peek::Ranged::new(backend, at, len), &at.to_string_lossy())
+                .and_then(|cover| peek::decode(&cover))
+                .map(|cover| peek::shrink(&cover, edge))
+                .ok_or(Miss::Later)
         }
         Kind::Text => {
             let file = scratch("head", "txt");
-            let head = backend.read_prefix(at, peek::TEXT_HEAD).ok()?;
-            via_scratch(&file, How::Text, std::fs::write(&file, head))
+            let head = backend
+                .read_prefix(at, peek::TEXT_HEAD)
+                .map_err(unreached)?;
+            via_scratch(&file, How::Text, std::fs::write(&file, head).map_err(later))
         }
         Kind::Sound
             if let Some(cover) = backend
@@ -528,7 +896,7 @@ fn remote_kind<R: Runtime>(
                 .and_then(|first| backend.read_prefix(at, peek::tag_len(&first)).ok())
                 .and_then(|h| tag_picture(&h, edge)) =>
         {
-            Some(cover)
+            Ok(cover)
         }
         Kind::Moving | Kind::Sound => {
             let file = scratch("part", &end);
@@ -541,17 +909,21 @@ fn remote_kind<R: Runtime>(
             via_scratch(
                 &file,
                 how,
-                peek::sparse_copy(backend, at, len, &pieces, &file),
+                peek::sparse_copy(backend, at, len, &pieces, &file).map_err(unreached),
             )
         }
         Kind::Pdf | Kind::Installer => {
             if len > MOST_FETCHED {
-                return None;
+                return Err(Miss::Never);
             }
             let file = scratch("whole", &end);
-            via_scratch(&file, How::Auto, fetch_whole(backend, at, &file))
+            via_scratch(
+                &file,
+                How::Auto,
+                fetch_whole(backend, at, &file).map_err(unreached),
+            )
         }
-        Kind::None => None,
+        Kind::None => Err(Miss::Never),
     }
 }
 
@@ -587,24 +959,24 @@ fn make_remote<R: Runtime>(
     far: &Far<'_>,
     name: &str,
     edge: u32,
-) -> Option<Vec<u8>> {
+) -> Result<Vec<u8>, Miss> {
     let Far { backend, at, len } = *far;
     if edge <= LIST_EDGE {
         let head = backend
             .read_prefix(at, tungstate_likeness::preview::HEAD_BYTES)
-            .ok()?;
+            .map_err(unreached)?;
         if let Some(thumb) =
             tungstate_likeness::preview::from_head(&head, true).and_then(|shot| shot.thumb)
         {
-            return Some(thumb);
+            return Ok(thumb);
         }
     }
     if len > MOST_FETCHED {
-        return None;
+        return Err(Miss::Never);
     }
     let whole = cache.at_name(&format!("{name}.whole.{}", ending(&at.to_string_lossy())));
     let bytes = fetch_whole(backend, at, &whole)
-        .ok()
+        .map_err(unreached)
         .and_then(|()| make_local(app, cache, &whole, name, edge, How::Auto));
     let _ = std::fs::remove_file(&whole);
     bytes
@@ -712,21 +1084,104 @@ mod tests {
     }
 
     #[test]
-    fn a_picture_that_could_not_be_made_is_not_tried_again() {
+    fn a_picture_that_can_never_be_made_is_not_tried_again() {
         let previews = Previews::new(None);
         let mut tries = 0;
         for _ in 0..5 {
             assert_eq!(
                 remembering(&previews, "e256-broken", || {
                     tries += 1;
-                    None
+                    Err(Miss::Never)
                 }),
-                None
+                Err(NoPicture::Never)
             );
         }
         assert_eq!(tries, 1);
-        let made = remembering(&previews, "e256-fine", || Some(vec![1]));
-        assert_eq!(made, Some(vec![1]));
+        let made = remembering(&previews, "e256-fine", || Ok(vec![1]));
+        assert_eq!(made, Ok(vec![1]));
+    }
+
+    #[test]
+    fn not_now_is_tried_again_later_then_given_up_for_the_session() {
+        let mut misses = Misses::default();
+        let mut now = 1_000;
+        for wait in LATER_STEPS {
+            assert_eq!(misses.check("clip", now), None, "free to try");
+            assert_eq!(
+                misses.missed("clip", Miss::Later, now),
+                NoPicture::After(wait)
+            );
+            assert_eq!(
+                misses.check("clip", now + 1),
+                Some(NoPicture::After(wait - 1))
+            );
+            now += wait;
+        }
+        assert_eq!(misses.missed("clip", Miss::Later, now), NoPicture::Never);
+        assert_eq!(
+            misses.check("clip", now + NEVER_FOR_SECS * 2),
+            Some(NoPicture::Never)
+        );
+        assert!(
+            misses.never.is_empty(),
+            "a session's give-up is not written down"
+        );
+    }
+
+    #[test]
+    fn a_picture_made_after_a_miss_starts_the_count_again() {
+        let mut misses = Misses::default();
+        misses.missed("clip", Miss::Later, 0);
+        misses.missed("clip", Miss::Later, 20);
+        misses.made("clip");
+        assert_eq!(misses.check("clip", 21), None);
+        assert_eq!(
+            misses.missed("clip", Miss::Unreached, 21),
+            NoPicture::After(LATER_STEPS[0])
+        );
+    }
+
+    #[test]
+    fn never_is_kept_between_sessions_for_a_week() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join(MISSES_FILE);
+        let mut misses = Misses::load(Some(file.clone()), 5_000);
+        misses.missed("broken", Miss::Never, 5_000);
+        misses.missed("busy", Miss::Later, 5_000);
+
+        let mut again = Misses::load(Some(file.clone()), 6_000);
+        assert_eq!(again.check("broken", 6_000), Some(NoPicture::Never));
+        assert_eq!(again.check("busy", 6_000), None, "not now is not kept");
+
+        let mut next_week = Misses::load(Some(file), 5_000 + NEVER_FOR_SECS);
+        assert_eq!(next_week.check("broken", 5_000 + NEVER_FOR_SECS), None);
+    }
+
+    #[test]
+    fn the_never_list_keeps_its_newest_half_when_full() {
+        let mut misses = Misses::default();
+        for i in 0..MOST_MISSES as u64 {
+            misses.missed(&format!("n{i}"), Miss::Never, i);
+        }
+        misses.missed("last", Miss::Never, MOST_MISSES as u64);
+        assert_eq!(misses.never.len(), MOST_MISSES / 2 + 1);
+        assert!(!misses.never.contains_key("n0"));
+        assert!(misses.never.contains_key("last"));
+    }
+
+    #[test]
+    fn a_connection_that_stopped_answering_is_opened_afresh() {
+        use tungstate_backend::local::LocalBackend;
+        let gone = tempfile::tempdir().unwrap();
+        let dead: Arc<dyn Backend> = Arc::new(LocalBackend::new(gone.path().join("unmounted")));
+        let live = tempfile::tempdir().unwrap();
+        std::fs::write(live.path().join("clip.mp4"), b"1234").unwrap();
+        let root = live.path().to_path_buf();
+        let (_, meta) = stat_or_reopen(dead, Path::new("clip.mp4"), || {
+            Ok(Arc::new(LocalBackend::new(root)) as Arc<dyn Backend>)
+        })
+        .unwrap();
+        assert_eq!(meta.len, 4);
     }
 
     #[test]
@@ -739,7 +1194,7 @@ mod tests {
                 let (gate, inside, most) =
                     (Arc::clone(&gate), Arc::clone(&inside), Arc::clone(&most));
                 std::thread::spawn(move || {
-                    let _pass = gate.enter();
+                    let _pass = gate.enter_within(Duration::from_secs(30)).expect("a turn");
                     let now = inside.fetch_add(1, Ordering::SeqCst) + 1;
                     most.fetch_max(now, Ordering::SeqCst);
                     std::thread::sleep(std::time::Duration::from_millis(10));
@@ -751,5 +1206,47 @@ mod tests {
             w.join().expect("worker");
         }
         assert!(most.load(Ordering::SeqCst) <= 2);
+    }
+
+    #[test]
+    fn slow_work_goes_on_after_the_asker_stops_waiting_and_is_joined_not_redone() {
+        let jobs: Jobs<u32> = Jobs::default();
+        let runs = Arc::new(AtomicUsize::new(0));
+        let (tx, rx) = std::sync::mpsc::channel::<()>();
+        let counted = Arc::clone(&runs);
+        let first = jobs.within("clip".into(), Duration::from_millis(20), move || {
+            counted.fetch_add(1, Ordering::SeqCst);
+            rx.recv().ok();
+            7
+        });
+        assert_eq!(first, None, "still being made");
+        let counted = Arc::clone(&runs);
+        let joiner = std::thread::spawn({
+            let jobs = Jobs {
+                running: Arc::clone(&jobs.running),
+            };
+            move || {
+                jobs.within("clip".into(), Duration::from_secs(30), move || {
+                    counted.fetch_add(1, Ordering::SeqCst);
+                    0
+                })
+            }
+        });
+        std::thread::sleep(Duration::from_millis(50));
+        tx.send(()).unwrap();
+        assert_eq!(joiner.join().unwrap(), Some(7));
+        assert_eq!(runs.load(Ordering::SeqCst), 1, "made once");
+        assert_eq!(
+            jobs.within("clip".into(), Duration::from_secs(5), || 8),
+            Some(8),
+            "a later ask after it ended starts afresh"
+        );
+    }
+
+    #[test]
+    fn a_turn_that_does_not_come_is_not_waited_for_forever() {
+        let gate = Gate::new(1);
+        let _held = gate.enter_within(Duration::ZERO).expect("the one turn");
+        assert!(gate.enter_within(Duration::from_millis(20)).is_none());
     }
 }

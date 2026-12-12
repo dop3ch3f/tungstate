@@ -9,6 +9,8 @@
 // there, `?second=PATH` a second window; `?hold=Name` long-presses a row; `?move=run|done|paused` says where a
 // pasted transfer is; `?identical` has it ask about an identical copy.
 // `?slow=MS` holds every folder listing that long, to photograph the loader.
+// `?busy` opens on a Move of 400 files played at the engine's pace (photos
+// finishing several a second, a video every so often), to watch the list.
 
 import { createApp } from "vue";
 import { mockIPC } from "@tauri-apps/api/mocks";
@@ -19,6 +21,7 @@ import "../styles/base.css";
 import PhoneApp from "../phone/PhoneApp.vue";
 import { usePhoneNav, type Tab } from "../phone/nav";
 import { useWindows } from "../phone/state/useWindows";
+import { useClipboard } from "../phone/state/useClipboard";
 
 const params = new URLSearchParams(location.search);
 document.documentElement.dataset.theme = "retro";
@@ -109,6 +112,34 @@ function playTransfer(req: T.TransferRequest) {
     }
     if (how !== "run") {
       await emit("transfer://done", { job: 7, transferred: finish, already_present: 0, skipped: 0, quarantined: 0, failed: 0, bytes: 0, recovered: 0, pruned: 0, cancelled: how === "paused", destination_lost: false, failures: params.has("fail") && files[1] ? [{ path: files[1].path, reason: "the server closed the connection part-way" }] : [] });
+    }
+  }, 30);
+}
+
+/** `?busy`: a long Move at a real phone's pace, every event the engine sends. */
+function playBusy() {
+  const files = Array.from({ length: 400 }, (_, i) => {
+    const video = i % 23 === 7;
+    return { path: `Camera/${video ? "VID" : "IMG"}_20261102_${String(1000 + i)}.${video ? "mp4" : "jpg"}`, size: video ? 90_000_000 + (i % 5) * 20_000_000 : 2_500_000 + (i % 7) * 600_000 };
+  });
+  const job = { id: 7, name: null, source: `${SD}/DCIM`, destination: "Area51:Photos", exchange: false, removes_originals: true, files: files.length, bytes: 0 };
+  // About 30 MB/s, events every 50 ms, as the engine paces them.
+  const PACE = 30_000_000 / 20;
+  const tick = () => new Promise((r) => setTimeout(r, 50));
+  setTimeout(async () => {
+    await emit("transfer://job", job);
+    await emit("transfer://planned", files);
+    for (const f of files) {
+      await emit("transfer://started", { path: f.path, size: f.size });
+      for (let done = 0; done < f.size; done += PACE) {
+        await emit("transfer://advanced", { path: f.path, done: Math.min(done, f.size), total: f.size });
+        await tick();
+      }
+      for (let read = 0; read < f.size; read += PACE * 3) {
+        await emit("transfer://checking", { path: f.path, done: f.size, total: read });
+        await tick();
+      }
+      await emit("transfer://finished", { path: f.path, outcome: "transferred", detail: null });
     }
   }, 30);
 }
@@ -242,6 +273,11 @@ app.style.height = "844px";
 // Makes #app the box that `position: fixed` sheets are placed in, as the
 // phone's screen is; otherwise they span the 500px window and are cropped.
 app.style.transform = "translateZ(0)";
+
+if (params.has("busy")) {
+  useClipboard().follow({ job: 7, op: "move", what: "400 items", to: "Photos", destination: "Area51:Photos", paths: [`${SD}/DCIM/Camera`] });
+  playBusy();
+}
 
 const tab = params.get("tab") as Tab | null;
 if (tab) usePhoneNav().go(tab);

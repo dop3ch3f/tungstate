@@ -175,6 +175,10 @@ class PhotosPlugin(private val activity: Activity) : Plugin(activity) {
   // and they never queue behind a long photo export on `worker`.
   private val pictures = Executors.newFixedThreadPool(4)
 
+  // Video frames and song covers need a decoder, and a phone has only a few:
+  // four at once made clips fail that decode fine on their own.
+  private val frames = Executors.newFixedThreadPool(2)
+
   // Category lists are what a person is waiting on with an empty screen, so
   // they get their own lane rather than queueing behind the tiles' tally or
   // a Free up count on `worker`.
@@ -614,14 +618,18 @@ class PhotosPlugin(private val activity: Activity) : Plugin(activity) {
   @Command
   fun thumbnail(invoke: Invoke) {
     val args = invoke.parseArgs(ShrinkArgs::class.java)
-    pictures.execute {
+    val lane = if (previews.usesDecoder(args.path, args.how)) frames else pictures
+    lane.execute {
+      // The engine waits on this answer, so every way out must give one.
       try {
-        val picture = previews.shrink(File(args.path), args.size, args.how) ?: return@execute invoke.reject("no picture for this kind of file")
+        val picture = previews.shrink(File(args.path), args.size, args.how)
         File(args.out).outputStream().use { picture.compress(Bitmap.CompressFormat.JPEG, 82, it) }
         picture.recycle()
         invoke.resolve()
-      } catch (e: Exception) {
-        invoke.reject(e.message ?: "could not make a picture")
+      } catch (e: Previews.Missed) {
+        invoke.reject(e.message, if (e.forGood) "never" else "later")
+      } catch (e: Throwable) {
+        invoke.reject(e.message ?: "could not make a picture", "later")
       }
     }
   }

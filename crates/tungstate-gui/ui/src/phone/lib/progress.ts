@@ -99,3 +99,43 @@ export function percentOf(r: LedgerRow): number {
   const part = r.state === "checking" ? (r.checked ?? 0) : r.done;
   return Math.min(100, Math.floor((part / r.size) * 100));
 }
+
+/** At most one glide this often, however fast files finish. */
+export const FOLLOW_EVERY_MS = 2000;
+/** How long the list is left alone after a finger was on it or a flick ended. */
+export const HANDS_QUIET_MS = 4000;
+
+/** What the Moving list's follow decides from. Times are ms, sizes px. */
+export interface FollowView {
+  /** The file being sent, by row, or -1. */
+  busyAt: number;
+  top: number;
+  height: number;
+  line: number;
+  now: number;
+  /** When the list last glided by itself. */
+  lastGlide: number;
+  /** When a person last touched or flicked it. */
+  lastHand: number;
+  /** A finger is on it now. */
+  fingers: boolean;
+}
+
+/**
+ * Where the Moving list should glide to, or null to hold still.
+ *
+ * It holds still while the busy file is on screen above the last two lines,
+ * so quick files walk down a list that does not move; only when the busy file
+ * nears the bottom, or is off screen, does a page turn bring it back to the
+ * second line. Following every file instead jumped the list several times a
+ * second, which read as flicker.
+ */
+export function nextFollow(v: FollowView): number | null {
+  if (v.busyAt < 0 || v.line <= 0 || v.fingers) return null;
+  if (v.now - v.lastHand < HANDS_QUIET_MS || v.now - v.lastGlide < FOLLOW_EVERY_MS) return null;
+  const at = v.busyAt * v.line;
+  const lastStill = v.top + v.height - 3 * v.line;
+  if (at >= v.top && at <= lastStill) return null;
+  const to = Math.max(0, at - v.line);
+  return Math.abs(to - v.top) < 1 ? null : to;
+}

@@ -35,3 +35,32 @@ test("sending counts bytes sent, checking counts bytes read back", () => {
   assert.equal(percentOf(row("live", { done: 500 })), 100, "never past the end");
   assert.equal(percentOf(row("live", { size: 0 })), 0, "an empty file is not a division by nothing");
 });
+
+const { nextFollow, FOLLOW_EVERY_MS, HANDS_QUIET_MS } = await import("../src/phone/lib/progress.ts");
+// A list 6 lines tall, of 60 px lines, untouched for a long while.
+const view = (extra) => ({ busyAt: 0, top: 0, height: 360, line: 60, now: 100_000, lastGlide: 0, lastHand: 0, fingers: false, ...extra });
+
+test("the list holds still while the busy file walks down the screen", () => {
+  for (const busyAt of [0, 1, 2, 3]) assert.equal(nextFollow(view({ busyAt })), null, `line ${busyAt}`);
+});
+
+test("near the bottom, one page turn brings the busy file back to the second line", () => {
+  assert.equal(nextFollow(view({ busyAt: 4 })), 180);
+  assert.equal(nextFollow(view({ busyAt: 40, top: 600 })), 2340, "off screen below");
+  assert.equal(nextFollow(view({ busyAt: 2, top: 600 })), 60, "off screen above");
+});
+
+test("it glides at most once every couple of seconds, however fast files finish", () => {
+  assert.equal(nextFollow(view({ busyAt: 5, lastGlide: 100_000 - FOLLOW_EVERY_MS + 1 })), null);
+  assert.equal(nextFollow(view({ busyAt: 5, lastGlide: 100_000 - FOLLOW_EVERY_MS })), 240);
+});
+
+test("never under a finger, nor soon after one", () => {
+  assert.equal(nextFollow(view({ busyAt: 9, fingers: true })), null);
+  assert.equal(nextFollow(view({ busyAt: 9, lastHand: 100_000 - HANDS_QUIET_MS + 1 })), null);
+  assert.equal(nextFollow(view({ busyAt: 9, lastHand: 100_000 - HANDS_QUIET_MS })), 480);
+});
+
+test("nothing busy, nothing to follow", () => {
+  assert.equal(nextFollow(view({ busyAt: -1, top: 900 })), null);
+});

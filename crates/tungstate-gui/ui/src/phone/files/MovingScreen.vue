@@ -1,7 +1,7 @@
 <!-- A Copy or Move from the clipboard, running: how far overall, then every
      file with where it is, the way the desktop's Transfer lists them. The
-     file being sent has its own moving bar, and the list keeps it in view
-     until you scroll it yourself. "Keep browsing" leaves it running behind a
+     file being sent has its own moving bar, and the list turns a page now
+     and then to keep it in view, never while you are scrolling it. "Keep browsing" leaves it running behind a
      bar above the tabs; Pause and Stop both finish the file in hand first,
      so nothing is left half sent. -->
 <script setup lang="ts">
@@ -9,7 +9,7 @@ import { computed, onMounted, onUnmounted, ref, watch } from "vue";
 import { bytes, duration, plural } from "../../lib/format";
 import { useTransfer } from "../../state/useTransfer";
 import { nameOf } from "../lib/paths";
-import { isMoving, markOf, percentOf, rowWord, tally, unfinished } from "../lib/progress";
+import { isMoving, markOf, nextFollow, percentOf, rowWord, tally, unfinished } from "../lib/progress";
 import { useScroll, useSpan } from "../lib/virtual";
 import { useClipboard } from "../state/useClipboard";
 import PButton from "../ui/PButton.vue";
@@ -83,14 +83,14 @@ const reasonOf = (r: { path: string; detail: string | null }) => r.detail ?? why
 /** The reasons behind the failure bar's Details, a few of them. */
 const reasons = computed(() => (ended.value?.summary?.failures ?? []).slice(0, 5).map((f) => `${nameOf(f.path) || f.path}: ${f.reason}`).join("\n"));
 
-// Follows the file being sent, one line of what just finished above it,
-// but never while someone is reading the list: not with a finger on it, not
-// while a flick is still gliding, and not for a few seconds after either.
+// Follows the file being sent, gently: a page turn now and then rather than
+// a jump per file (see `nextFollow`), and never while someone is reading the
+// list, with a finger on it, mid-flick, or for a few seconds after.
 let fingers = false;
 let lastHand = 0;
-/** The scroll position this screen set itself, so its own scroll event is
- *  not taken for a person's. */
-let ours = -1;
+let lastGlide = 0;
+/** Until when scroll events are this screen's own glide, not a person's. */
+let glidingUntil = 0;
 const hands = () => (lastHand = Date.now());
 function handsOn() {
   fingers = true;
@@ -101,15 +101,25 @@ function handsOff() {
   hands();
 }
 function scrolled() {
-  if (box.value && Math.abs(box.value.scrollTop - ours) > 1) hands();
+  if (Date.now() > glidingUntil) hands();
 }
 const busyAt = computed(() => rows.value.findIndex((r) => isMoving(r.state)));
-watch(busyAt, (at) => {
-  if (at < 0 || !box.value || fingers || Date.now() - lastHand < 4000) return;
-  box.value.scrollTop = Math.max(0, (at - 1) * LINE);
-  // Read back: near the end the browser stops short of what was asked.
-  ours = box.value.scrollTop;
-});
+const still = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
+function follow() {
+  const el = box.value;
+  if (!el) return;
+  const now = Date.now();
+  const to = nextFollow({ busyAt: busyAt.value, top: el.scrollTop, height: el.clientHeight, line: LINE, now, lastGlide, lastHand, fingers });
+  if (to === null) return;
+  lastGlide = now;
+  // A smooth glide fires scroll events for a while; none of them is a hand.
+  glidingUntil = now + 1200;
+  el.scrollTo({ top: to, behavior: still ? "auto" : "smooth" });
+}
+watch(busyAt, follow);
+// A long file keeps one busy row for minutes: the glide it was owed while a
+// hand was on the list comes on the next second's tick.
+watch(now, follow);
 
 async function again() {
   paused.value = false;
@@ -140,7 +150,7 @@ function pause() {
         </p>
         <div class="sum">
           <b class="big">{{ bytes(n.bytes) }}</b>
-          <span class="quiet">{{ queued ? "Waiting for the transfer before it to finish" : !n.count ? "Getting ready…" : left === null ? `of ${bytes(n.total)}` : `of ${bytes(n.total)} · about ${duration(left)} left` }}</span>
+          <span class="quiet of">{{ queued ? "Waiting for the transfer before it to finish" : !n.count ? "Getting ready…" : left === null ? `of ${bytes(n.total)}` : `of ${bytes(n.total)} · about ${duration(left)} left` }}</span>
         </div>
         <div class="blocks" aria-hidden="true"><i v-for="b in BLOCKS" :key="b" :class="{ on: b <= filled, lead: live && b === filled + 1 }"></i></div>
       </template>
@@ -202,8 +212,11 @@ h1 { margin: 0; font-size: 28px; line-height: 1.08; font-weight: 800; letter-spa
 .top > p.quiet { margin: 0; }
 .art { width: 200px; height: 100px; }
 .art.small { width: 140px; height: 70px; }
-.sum { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
-.big { font-size: 40px; font-weight: 800; letter-spacing: -1px; line-height: 1; }
+/* Two lines whatever the numbers say: a line that wrapped and unwrapped as
+   they changed moved the list below up and down. */
+.sum { display: flex; flex-direction: column; gap: 4px; }
+.big { font-size: 40px; font-weight: 800; letter-spacing: -1px; line-height: 1; font-variant-numeric: tabular-nums; }
+.of { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .blocks { display: grid; grid-template-columns: repeat(20, 1fr); gap: 3px; height: 26px; }
 .blocks i { border: 2px solid var(--edge); border-radius: 3px; background: var(--panel); }
 .blocks i.on { background: var(--tint-drain); }
@@ -212,7 +225,7 @@ h1 { margin: 0; font-size: 28px; line-height: 1.08; font-weight: 800; letter-spa
 @keyframes blink { 50% { background: var(--tint-drain); } }
 /* Not a failure: nothing is lost, it is only waiting. The warning bar's yellow. */
 .waiting { margin: 0; padding: 10px 12px; font-size: 15px; line-height: 1.4; font-weight: 700; color: var(--warn-ink); background: var(--warn-bar); border: 2px solid var(--warn-ink); border-radius: 8px; }
-.counts { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 15px; color: var(--text-quiet); }
+.counts { display: flex; gap: 16px; overflow: hidden; white-space: nowrap; font-size: 15px; color: var(--text-quiet); font-variant-numeric: tabular-nums; }
 .counts b { font-size: 17px; font-weight: 800; color: var(--text); }
 .counts .failed b { color: var(--bad); }
 
@@ -234,7 +247,7 @@ h1 { margin: 0; font-size: 28px; line-height: 1.08; font-weight: 800; letter-spa
 .m-failed { color: var(--warn-ink); background: var(--bad); }
 @keyframes beat { 50% { opacity: 0.55; } }
 .name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 15px; font-weight: 700; }
-.size { font-size: 13px; color: var(--text-faint); white-space: nowrap; }
+.size { font-size: 13px; color: var(--text-faint); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .word { grid-column: 2 / -1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; color: var(--text-quiet); }
 .word.failed { color: var(--bad); font-weight: 700; }
 .meter { grid-column: 2 / -1; display: flex; align-items: center; gap: 10px; }
@@ -254,7 +267,9 @@ h1 { margin: 0; font-size: 28px; line-height: 1.08; font-weight: 800; letter-spa
    not mistaken for a copy going backwards. */
 .bar.checking i { background-color: var(--ok); }
 @keyframes travel { to { background-position: 17px 0; } }
-.pc { flex: none; font-size: 13px; color: var(--text-quiet); white-space: nowrap; }
+/* As wide as its longest words, so the bar keeps its length when "Sending"
+   becomes "Checking it arrived". */
+.pc { flex: none; width: 11.4em; font-size: 13px; color: var(--text-quiet); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .pc b { color: var(--text); }
 @media (prefers-reduced-motion: reduce) {
   .bar i, .m-sending, .m-checking, .blocks i.lead { animation: none; }
