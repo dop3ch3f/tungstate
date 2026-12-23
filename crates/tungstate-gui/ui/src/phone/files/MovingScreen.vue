@@ -1,15 +1,14 @@
-<!-- A Copy or Move from the clipboard, running: how far overall, then every
-     file with where it is, the way the desktop's Transfer lists them. The
-     file being sent has its own moving bar, and the list turns a page now
-     and then to keep it in view, never while you are scrolling it. "Keep browsing" leaves it running behind a
-     bar above the tabs; Pause and Stop both finish the file in hand first,
-     so nothing is left half sent. -->
+<!-- A Copy or Move from the clipboard, running: how far overall, the file on
+     its way in a card that keeps its place, then every file in a list that
+     never scrolls by itself. "Keep browsing" leaves it running behind a bar
+     above the tabs; Pause and Stop both finish the file in hand first, so
+     nothing is left half sent. -->
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref, watch } from "vue";
+import { computed, onMounted, onUnmounted, ref, shallowRef, watch } from "vue";
 import { bytes, duration, plural } from "../../lib/format";
 import { useTransfer } from "../../state/useTransfer";
 import { nameOf } from "../lib/paths";
-import { isMoving, markOf, nextFollow, percentOf, rowWord, tally, unfinished } from "../lib/progress";
+import { BEAT_MS, isMoving, markOf, nextShown, onScreen, percentOf, rowWord, scrollToShow, tally, unfinished, type Shown } from "../lib/progress";
 import { useScroll, useSpan } from "../lib/virtual";
 import { useClipboard } from "../state/useClipboard";
 import PButton from "../ui/PButton.vue";
@@ -29,7 +28,25 @@ const queued = computed(() => !ended.value && !live.value);
 // A copy once it has ended: the ledger hands over the very array it was
 // filling, and an unchanged reference would leave the counts from mid-run.
 const rows = computed(() => (ended.value ? [...ended.value.rows] : live.value ? t.rows.value : []));
-const n = computed(() => tally(rows.value));
+
+// The totals and the list are drawn from a copy taken on a beat, not from the
+// ledger itself, which changes with every file event. The copy also turns
+// 10,000 rows into one count twice a second rather than sixty times.
+const seen = shallowRef(rows.value.map((r) => ({ ...r })));
+const shown = shallowRef<Shown | null>(null);
+function beat() {
+  seen.value = rows.value.map((r) => ({ ...r }));
+  shown.value = nextShown(shown.value, seen.value, Date.now());
+}
+beat();
+// The ending, and a new transfer's first rows, do not wait for the beat.
+watch([ended, () => run.value.job, () => rows.value.length], beat);
+const n = computed(() => tally(seen.value));
+/** The file on the card, with its progress as it is now. */
+const card = computed(() => (shown.value ? (rows.value[shown.value.at] ?? null) : null));
+/** Others on their way beside it: the engine can send several at once. */
+const beside = computed(() => Math.max(0, seen.value.filter((r) => isMoving(r.state)).length - 1));
+
 const moving = computed(() => run.value.op === "move");
 /** Pause was pressed: the same stop, but the ending offers the rest. */
 const paused = ref(false);
@@ -38,8 +55,15 @@ const paused = ref(false);
 const now = ref(Date.now());
 const since = ref(Date.now());
 let timer: ReturnType<typeof setInterval> | undefined;
-onMounted(() => (timer = setInterval(() => (now.value = Date.now()), 1000)));
-onUnmounted(() => clearInterval(timer));
+let beats: ReturnType<typeof setInterval> | undefined;
+onMounted(() => {
+  timer = setInterval(() => (now.value = Date.now()), 1000);
+  beats = setInterval(() => !ended.value && beat(), BEAT_MS);
+});
+onUnmounted(() => {
+  clearInterval(timer);
+  clearInterval(beats);
+});
 watch(live, (on) => on && (since.value = Date.now()));
 const left = computed(() => {
   const elapsed = (now.value - since.value) / 1000;
@@ -65,13 +89,13 @@ const title = computed(() => {
 const rest = computed(() => (ended.value?.summary?.cancelled ? unfinished(run.value.paths, rows.value, nameOf) : []));
 
 // ── the file list ───────────────────────────────────────────────────────
-/** Every line is this tall, bar or word, so which lines are on screen is
+/** Every line is this tall, so which lines are on screen is
  *  arithmetic and a 10,000-photo Free up scrolls as freely as 20 files. */
 const LINE = 60;
 const box = ref<HTMLElement | null>(null);
 const scroll = useScroll(box);
-const span = useSpan(scroll, () => LINE, () => rows.value.length);
-const drawn = computed(() => rows.value.slice(span.value[0], span.value[1]));
+const span = useSpan(scroll, () => LINE, () => seen.value.length);
+const drawn = computed(() => seen.value.slice(span.value[0], span.value[1]));
 // A lookup, not an interpolated class: `check-css.mjs` must see every mark.
 const MARK = { waiting: "m-waiting", sending: "m-sending", checking: "m-checking", done: "m-done", same: "m-same", held: "m-held", failed: "m-failed" } as const;
 const GLYPH = { waiting: "", sending: "›", checking: "›", done: "✓", same: "=", held: "–", failed: "✕" } as const;
@@ -83,43 +107,20 @@ const reasonOf = (r: { path: string; detail: string | null }) => r.detail ?? why
 /** The reasons behind the failure bar's Details, a few of them. */
 const reasons = computed(() => (ended.value?.summary?.failures ?? []).slice(0, 5).map((f) => `${nameOf(f.path) || f.path}: ${f.reason}`).join("\n"));
 
-// Follows the file being sent, gently: a page turn now and then rather than
-// a jump per file (see `nextFollow`), and never while someone is reading the
-// list, with a finger on it, mid-flick, or for a few seconds after.
-let fingers = false;
-let lastHand = 0;
-let lastGlide = 0;
-/** Until when scroll events are this screen's own glide, not a person's. */
-let glidingUntil = 0;
-const hands = () => (lastHand = Date.now());
-function handsOn() {
-  fingers = true;
-  hands();
-}
-function handsOff() {
-  fingers = false;
-  hands();
-}
-function scrolled() {
-  if (Date.now() > glidingUntil) hands();
-}
-const busyAt = computed(() => rows.value.findIndex((r) => isMoving(r.state)));
+// The list stays where the person left it. It moves only when asked to.
+const away = computed(() => !ended.value && !!shown.value && scroll.height.value > 0 && !onScreen(shown.value.at, scroll.top.value, scroll.height.value, LINE));
 const still = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
-function follow() {
+function showCurrent(glide = true) {
   const el = box.value;
-  if (!el) return;
-  const now = Date.now();
-  const to = nextFollow({ busyAt: busyAt.value, top: el.scrollTop, height: el.clientHeight, line: LINE, now, lastGlide, lastHand, fingers });
-  if (to === null) return;
-  lastGlide = now;
-  // A smooth glide fires scroll events for a while; none of them is a hand.
-  glidingUntil = now + 1200;
-  el.scrollTo({ top: to, behavior: still ? "auto" : "smooth" });
+  if (!el || !shown.value) return;
+  const top = scrollToShow(shown.value.at, LINE);
+  // A glide over thousands of rows is a blur of blank lines: start it near.
+  const near = el.clientHeight;
+  if (Math.abs(top - el.scrollTop) > 2 * near) el.scrollTop = top + (top > el.scrollTop ? -near : near);
+  el.scrollTo({ top, behavior: glide && !still ? "smooth" : "auto" });
 }
-watch(busyAt, follow);
-// A long file keeps one busy row for minutes: the glide it was owed while a
-// hand was on the list comes on the next second's tick.
-watch(now, follow);
+// Opened again part-way through: start at the file on its way, not the top.
+onMounted(() => away.value && showCurrent(false));
 
 async function again() {
   paused.value = false;
@@ -153,6 +154,16 @@ function pause() {
           <span class="quiet of">{{ queued ? "Waiting for the transfer before it to finish" : !n.count ? "Getting ready…" : left === null ? `of ${bytes(n.total)}` : `of ${bytes(n.total)} · about ${duration(left)} left` }}</span>
         </div>
         <div class="blocks" aria-hidden="true"><i v-for="b in BLOCKS" :key="b" :class="{ on: b <= filled, lead: live && b === filled + 1 }"></i></div>
+        <div class="now">
+          <template v-if="card">
+            <span class="name">{{ nameOf(card.path) || card.path }}</span>
+            <span class="size">{{ bytes(card.size) }}</span>
+            <span class="bar" :class="{ checking: card.state === 'checking' }" role="progressbar" :aria-label="nameOf(card.path)" :aria-valuenow="percentOf(card)" aria-valuemin="0" aria-valuemax="100"><i :key="card.path" :style="{ transform: `scaleX(${percentOf(card) / 100})` }"></i></span>
+            <span class="word">{{ rowWord(card, run.op) }}<template v-if="beside"> · {{ beside }} more at the same time</template></span>
+            <span class="pc">{{ percentOf(card) }}%</span>
+          </template>
+          <span v-else class="word">The first file shows here once it starts.</span>
+        </div>
       </template>
       <PScene v-else-if="n.checked && !n.failed && !ended.summary?.cancelled" of="done" class="art small" />
 
@@ -172,21 +183,20 @@ function pause() {
       <PTrouble v-if="t.problem.value" :error="t.problem.value" :where="run.to" />
     </div>
 
-    <div v-show="rows.length" ref="box" class="files" @touchstart.passive="handsOn" @touchend.passive="handsOff" @touchcancel.passive="handsOff" @wheel.passive="hands" @scroll.passive="scrolled">
-      <div class="spacer" :style="{ height: `${rows.length * LINE}px` }">
-        <ul class="slice" :style="{ transform: `translateY(${span[0] * LINE}px)` }">
-          <li v-for="r in drawn" :key="r.path" class="file" :class="{ going: isMoving(r.state) }">
-            <span class="mark" :class="MARK[markOf(r.state)]" aria-hidden="true">{{ GLYPH[markOf(r.state)] }}</span>
-            <span class="name">{{ nameOf(r.path) || r.path }}</span>
-            <span class="size">{{ bytes(r.size) }}</span>
-            <span v-if="isMoving(r.state)" class="meter">
-              <span class="bar" :class="{ checking: r.state === 'checking' }" role="progressbar" :aria-valuenow="percentOf(r)" aria-valuemin="0" aria-valuemax="100"><i :style="{ width: `${percentOf(r)}%` }"></i></span>
-              <span class="pc">{{ rowWord(r, run.op) }} <b>{{ percentOf(r) }}%</b></span>
-            </span>
-            <span v-else class="word" :class="{ failed: markOf(r.state) === 'failed' }">{{ rowWord(r, run.op) }}<template v-if="reasonOf(r)">: {{ reasonOf(r) }}</template></span>
-          </li>
-        </ul>
+    <div v-show="seen.length" class="list">
+      <div ref="box" class="files">
+        <div class="spacer" :style="{ height: `${seen.length * LINE}px` }">
+          <ul class="slice" :style="{ transform: `translateY(${span[0] * LINE}px)` }">
+            <li v-for="r in drawn" :key="r.path" class="file">
+              <span class="mark" :class="MARK[markOf(r.state)]" aria-hidden="true">{{ GLYPH[markOf(r.state)] }}</span>
+              <span class="name">{{ nameOf(r.path) || r.path }}</span>
+              <span class="size">{{ bytes(r.size) }}</span>
+              <span class="word" :class="{ failed: markOf(r.state) === 'failed' }">{{ rowWord(r, run.op) }}<template v-if="reasonOf(r)">: {{ reasonOf(r) }}</template></span>
+            </li>
+          </ul>
+        </div>
       </div>
+      <button v-if="away" class="find" @click="showCurrent()">Show current file</button>
     </div>
 
     <div class="act">
@@ -230,49 +240,39 @@ h1 { margin: 0; font-size: 28px; line-height: 1.08; font-weight: 800; letter-spa
 .counts .failed b { color: var(--bad); }
 
 /* The files: one list, every line one height (LINE). */
-.files { flex: 1; min-height: 0; overflow-y: auto; margin: 0 20px; background: var(--panel); border: 2px solid var(--edge); border-radius: 8px; }
+.list { position: relative; flex: 1; min-height: 0; display: flex; margin: 0 20px; }
+.files { flex: 1; min-width: 0; overflow-y: auto; background: var(--panel); border: 2px solid var(--edge); border-radius: 8px; }
 .spacer { position: relative; }
 .slice { margin: 0; padding: 0; list-style: none; will-change: transform; }
 .file { box-sizing: border-box; height: 60px; display: grid; grid-template-columns: 24px minmax(0, 1fr) auto; grid-template-rows: auto auto; align-content: center; column-gap: 10px; row-gap: 4px; padding: 0 12px; border-top: 2px solid var(--rule); }
 .file:first-child { border-top: 0; }
-/* A file on its way is raised, as on the desktop's Transfer. */
-.file.going { background: var(--surface-raised); }
 .mark { grid-row: 1 / 3; align-self: center; width: 22px; height: 22px; display: grid; place-items: center; font-size: 13px; font-weight: 900; line-height: 1; border: 2px solid var(--edge); border-radius: 5px; }
 .m-waiting { border-color: var(--text-faint); }
-.m-sending { color: var(--accent-ink); background: var(--accent); animation: beat 0.9s steps(2) infinite; }
-.m-checking { color: var(--warn-ink); background: var(--ok); animation: beat 0.9s steps(2) infinite; }
+.m-sending { color: var(--accent-ink); background: var(--accent); }
+.m-checking { color: var(--warn-ink); background: var(--ok); }
 .m-done { color: var(--warn-ink); background: var(--ok); }
 .m-same { color: var(--text); background: var(--surface-hover); }
 .m-held { color: var(--warn-ink); background: var(--hold); }
 .m-failed { color: var(--warn-ink); background: var(--bad); }
-@keyframes beat { 50% { opacity: 0.55; } }
 .name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 15px; font-weight: 700; }
 .size { font-size: 13px; color: var(--text-faint); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .word { grid-column: 2 / -1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; color: var(--text-quiet); }
 .word.failed { color: var(--bad); font-weight: 700; }
-.meter { grid-column: 2 / -1; display: flex; align-items: center; gap: 10px; }
-.bar { flex: 1; height: 10px; background: var(--surface); border: 2px solid var(--edge); border-radius: 3px; overflow: hidden; }
-/* Stripes that travel along the filled part, as on the desktop: the file is
-   moving even while its number has not changed. */
-.bar i {
-  display: block;
-  height: 100%;
-  background-color: var(--accent);
-  background-image: repeating-linear-gradient(-45deg, transparent 0 6px, color-mix(in srgb, var(--accent-ink) 28%, transparent) 6px 12px);
-  background-size: 17px 100%;
-  animation: travel 0.9s linear infinite;
-  transition: width 0.3s ease-out;
-}
+/* Over the list, so coming and going moves nothing. */
+.find { position: absolute; left: 50%; bottom: 12px; transform: translateX(-50%); min-height: 44px; padding: 0 18px; font: inherit; font-size: 15px; font-weight: 800; white-space: nowrap; color: var(--accent-ink); background: var(--accent); border: 2px solid var(--edge); border-radius: 8px; box-shadow: 3px 3px 0 var(--edge); }
+
+/* The file on its way. One height whatever it says, so nothing below moves. */
+.now { box-sizing: border-box; height: 86px; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-content: center; gap: 6px 10px; padding: 0 12px; background: var(--surface-raised); border: 2px solid var(--edge); border-radius: 8px; }
+.now .word { grid-column: 1; }
+.now .pc { font-size: 13px; font-weight: 800; text-align: right; font-variant-numeric: tabular-nums; }
+.bar { grid-column: 1 / -1; height: 12px; background: var(--surface); border: 2px solid var(--edge); border-radius: 3px; overflow: hidden; }
+.bar i { display: block; height: 100%; background: var(--accent); transform-origin: left; transition: transform 0.3s ease-out; }
 /* Checking reads it back from where it went: "it arrived" green, so it is
    not mistaken for a copy going backwards. */
-.bar.checking i { background-color: var(--ok); }
-@keyframes travel { to { background-position: 17px 0; } }
-/* As wide as its longest words, so the bar keeps its length when "Sending"
-   becomes "Checking it arrived". */
-.pc { flex: none; width: 11.4em; font-size: 13px; color: var(--text-quiet); white-space: nowrap; font-variant-numeric: tabular-nums; }
-.pc b { color: var(--text); }
+.bar.checking i { background: var(--ok); }
 @media (prefers-reduced-motion: reduce) {
-  .bar i, .m-sending, .m-checking, .blocks i.lead { animation: none; }
+  .blocks i.lead { animation: none; }
+  .bar i { transition: none; }
 }
 .act { flex: none; padding: 10px 20px 12px; }
 .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }

@@ -36,31 +36,37 @@ test("sending counts bytes sent, checking counts bytes read back", () => {
   assert.equal(percentOf(row("live", { size: 0 })), 0, "an empty file is not a division by nothing");
 });
 
-const { nextFollow, FOLLOW_EVERY_MS, HANDS_QUIET_MS } = await import("../src/phone/lib/progress.ts");
-// A list 6 lines tall, of 60 px lines, untouched for a long while.
-const view = (extra) => ({ busyAt: 0, top: 0, height: 360, line: 60, now: 100_000, lastGlide: 0, lastHand: 0, fingers: false, ...extra });
+// The Moving screen's "now" card and its list, which never scrolls by itself.
+const { NAME_STAYS_MS, nextShown, onScreen, scrollToShow } = await import("../src/phone/lib/progress.ts");
+const files = (...states) => states.map((state, i) => ({ path: `${i}.jpg`, size: 10, state, done: 0 }));
 
-test("the list holds still while the busy file walks down the screen", () => {
-  for (const busyAt of [0, 1, 2, 3]) assert.equal(nextFollow(view({ busyAt })), null, `line ${busyAt}`);
+test("the card takes the first file on its way", () => {
+  assert.equal(nextShown(null, files("waiting"), 0), null);
+  assert.deepEqual(nextShown(null, files("transferred", "live", "live"), 5), { at: 1, since: 5 });
 });
 
-test("near the bottom, one page turn brings the busy file back to the second line", () => {
-  assert.equal(nextFollow(view({ busyAt: 4 })), 180);
-  assert.equal(nextFollow(view({ busyAt: 40, top: 600 })), 2340, "off screen below");
-  assert.equal(nextFollow(view({ busyAt: 2, top: 600 })), 60, "off screen above");
+test("the card keeps a file until it is done, however long that takes", () => {
+  const was = { at: 0, since: 0 };
+  assert.equal(nextShown(was, files("live", "live"), 60_000), was);
+  assert.equal(nextShown(was, files("checking", "live"), 60_000), was);
 });
 
-test("it glides at most once every couple of seconds, however fast files finish", () => {
-  assert.equal(nextFollow(view({ busyAt: 5, lastGlide: 100_000 - FOLLOW_EVERY_MS + 1 })), null);
-  assert.equal(nextFollow(view({ busyAt: 5, lastGlide: 100_000 - FOLLOW_EVERY_MS })), 240);
+test("quick files are passed over, not flashed", () => {
+  const was = { at: 0, since: 1000 };
+  assert.equal(nextShown(was, files("transferred", "live"), 1000 + NAME_STAYS_MS - 1), was);
+  assert.deepEqual(nextShown(was, files("transferred", "transferred", "live"), 1000 + NAME_STAYS_MS), { at: 2, since: 1000 + NAME_STAYS_MS });
 });
 
-test("never under a finger, nor soon after one", () => {
-  assert.equal(nextFollow(view({ busyAt: 9, fingers: true })), null);
-  assert.equal(nextFollow(view({ busyAt: 9, lastHand: 100_000 - HANDS_QUIET_MS + 1 })), null);
-  assert.equal(nextFollow(view({ busyAt: 9, lastHand: 100_000 - HANDS_QUIET_MS })), 480);
+test("between files the last one stays, and a new transfer starts afresh", () => {
+  const was = { at: 0, since: 0 };
+  assert.equal(nextShown(was, files("transferred", "waiting"), 9000), was);
+  assert.equal(nextShown({ at: 7, since: 0 }, files("waiting"), 9000), null);
 });
 
-test("nothing busy, nothing to follow", () => {
-  assert.equal(nextFollow(view({ busyAt: -1, top: 900 })), null);
+test("showing the current file puts it on the second line", () => {
+  assert.equal(onScreen(3, 0, 240, 60), true);
+  assert.equal(onScreen(4, 0, 240, 60), false);
+  assert.equal(onScreen(0, 30, 240, 60), false);
+  assert.equal(scrollToShow(0, 60), 0);
+  assert.equal(onScreen(500, scrollToShow(500, 60), 240, 60), true);
 });

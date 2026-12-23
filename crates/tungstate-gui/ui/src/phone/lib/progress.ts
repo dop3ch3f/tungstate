@@ -100,42 +100,36 @@ export function percentOf(r: LedgerRow): number {
   return Math.min(100, Math.floor((part / r.size) * 100));
 }
 
-/** At most one glide this often, however fast files finish. */
-export const FOLLOW_EVERY_MS = 2000;
-/** How long the list is left alone after a finger was on it or a flick ended. */
-export const HANDS_QUIET_MS = 4000;
+/** How often the list and the totals are brought up to date. Together and
+ *  twice a second: a burst of photos finishing one by one read as flicker. */
+export const BEAT_MS = 500;
+/** The least time a file's name stays on the "now" card. */
+export const NAME_STAYS_MS = 600;
 
-/** What the Moving list's follow decides from. Times are ms, sizes px. */
-export interface FollowView {
-  /** The file being sent, by row, or -1. */
-  busyAt: number;
-  top: number;
-  height: number;
-  line: number;
-  now: number;
-  /** When the list last glided by itself. */
-  lastGlide: number;
-  /** When a person last touched or flicked it. */
-  lastHand: number;
-  /** A finger is on it now. */
-  fingers: boolean;
+/** The file on the "now" card, by its row, and since when. */
+export interface Shown {
+  at: number;
+  since: number;
 }
 
 /**
- * Where the Moving list should glide to, or null to hold still.
- *
- * It holds still while the busy file is on screen above the last two lines,
- * so quick files walk down a list that does not move; only when the busy file
- * nears the bottom, or is off screen, does a page turn bring it back to the
- * second line. Following every file instead jumped the list several times a
- * second, which read as flicker.
+ * Which file the "now" card shows. It keeps the one it has while that file is
+ * still on its way, and for `NAME_STAYS_MS` at least, so files quicker than
+ * that are passed over rather than flashed. Between files the last one stays:
+ * an empty card for a frame would blink.
  */
-export function nextFollow(v: FollowView): number | null {
-  if (v.busyAt < 0 || v.line <= 0 || v.fingers) return null;
-  if (v.now - v.lastHand < HANDS_QUIET_MS || v.now - v.lastGlide < FOLLOW_EVERY_MS) return null;
-  const at = v.busyAt * v.line;
-  const lastStill = v.top + v.height - 3 * v.line;
-  if (at >= v.top && at <= lastStill) return null;
-  const to = Math.max(0, at - v.line);
-  return Math.abs(to - v.top) < 1 ? null : to;
+export function nextShown(was: Shown | null, rows: LedgerRow[], now: number): Shown | null {
+  const old = was ? rows[was.at] : undefined;
+  if (was && old && (isMoving(old.state) || now - was.since < NAME_STAYS_MS)) return was;
+  const at = rows.findIndex((r) => isMoving(r.state));
+  if (at < 0) return old ? was : null;
+  return { at, since: now };
 }
+
+/** Whether row `at` is wholly on screen in the list. */
+export function onScreen(at: number, top: number, height: number, line: number): boolean {
+  return at * line >= top && (at + 1) * line <= top + height;
+}
+
+/** Where to scroll so row `at` sits second from the top. */
+export const scrollToShow = (at: number, line: number): number => Math.max(0, (at - 1) * line);
