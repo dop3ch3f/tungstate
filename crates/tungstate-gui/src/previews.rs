@@ -445,9 +445,15 @@ fn allowed_local(path: &Path, cache_dir: Option<&Path>) -> bool {
         return false;
     }
     if cfg!(mobile) {
-        return path.starts_with("/storage/") || cache_dir.is_some_and(|dir| path.starts_with(dir));
+        return on_shared_storage(path) || cache_dir.is_some_and(|dir| path.starts_with(dir));
     }
     true
+}
+
+/// `/sdcard` counts too: it is the only name for shared storage that holds
+/// for every Android user, and older recent folders are kept under it.
+fn on_shared_storage(path: &Path) -> bool {
+    path.starts_with("/storage") || path.starts_with("/sdcard")
 }
 
 /// The edge asked for, held to what a list or a viewer needs.
@@ -1075,6 +1081,22 @@ mod tests {
             None
         ));
         assert!(!allowed_local(Path::new("DCIM/x.jpg"), None));
+    }
+
+    /// Every video in Samsung's Secure Folder was refused as outside storage.
+    #[test]
+    fn another_android_users_storage_is_shared_storage() {
+        for path in [
+            "/storage/emulated/0/DCIM/a.mp4",
+            "/storage/emulated/150/Movies/a.mp4",
+            "/storage/1A2B-3C4D/a.mp4",
+            "/sdcard/Movies/a.mp4",
+        ] {
+            assert!(on_shared_storage(Path::new(path)), "{path}");
+        }
+        for path in ["/data/data/x.mp4", "/sdcardish/a.mp4", "/storages/a.mp4"] {
+            assert!(!on_shared_storage(Path::new(path)), "{path}");
+        }
     }
 
     #[test]

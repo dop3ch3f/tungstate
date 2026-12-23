@@ -233,6 +233,22 @@ Android: every row scrolled back into view asked Rust again.
 adding it would move every command onto Tauri's other IPC path, a separate
 change. A node test reads the shipped policy and fails without both sources.
 
+## 8. The Secure Folder (alpha.22, found on the S24)
+
+Every video in Samsung's Secure Folder showed "MP4". The log had each one
+answered `Never` in under 12 µs, so nothing had tried to decode them.
+
+The Secure Folder is an Android user of its own (150). It has no
+`/storage/emulated/0`, so `own_storage` fell back to `/sdcard`, and
+`allowed_local` only let through paths under `/storage/`. A work profile
+would have hit the same thing.
+
+- `shared_storage` (`volumes.rs`) now follows `/sdcard` to the real folder,
+  `/storage/emulated/150`. The media library names files that way too, so its
+  ready-made thumbnails are found.
+- `on_shared_storage` (`previews.rs`) accepts `/sdcard` as well, for recent
+  folders kept under the old name.
+
 ---
 
 ## Verified

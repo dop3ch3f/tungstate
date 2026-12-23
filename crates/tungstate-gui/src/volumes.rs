@@ -58,12 +58,25 @@ fn own_label() -> &'static str {
 /// harness browses.
 fn own_storage() -> Option<PathBuf> {
     if cfg!(target_os = "android") {
-        return ["/storage/emulated/0", "/sdcard"]
-            .into_iter()
-            .map(PathBuf::from)
-            .find(|p| p.is_dir());
+        return shared_storage(Path::new("/storage/emulated/0"), Path::new("/sdcard"));
     }
     directories::UserDirs::new().map(|d| d.home_dir().to_path_buf())
+}
+
+/// `usual` if this Android user has it, else wherever `link` leads.
+///
+/// Samsung's Secure Folder and work profiles are Android users of their own,
+/// with storage at `/storage/emulated/150` or the like. The link is followed
+/// because the media library names files by the real path.
+#[cfg_attr(not(target_os = "android"), allow(dead_code))] // tested everywhere, called on Android
+fn shared_storage(usual: &Path, link: &Path) -> Option<PathBuf> {
+    if usual.is_dir() {
+        return Some(usual.to_path_buf());
+    }
+    std::fs::canonicalize(link)
+        .ok()
+        .or_else(|| Some(link.to_path_buf()))
+        .filter(|p| p.is_dir())
 }
 
 /// Cards and drives Android has mounted: every folder under `/storage` but
@@ -116,6 +129,22 @@ fn space(_path: &Path) -> Option<(u64, u64)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(unix)]
+    #[test]
+    fn a_second_android_user_gets_the_folder_its_sdcard_link_leads_to() {
+        let root = tempfile::tempdir().unwrap();
+        // Resolved first: macOS keeps its temp folder behind a link of its own.
+        let root = std::fs::canonicalize(root.path()).unwrap();
+        let (owner, vault, link) = (root.join("0"), root.join("150"), root.join("sdcard"));
+        std::fs::create_dir(&vault).unwrap();
+        std::os::unix::fs::symlink(&vault, &link).unwrap();
+        assert_eq!(shared_storage(&owner, &link), Some(vault));
+
+        std::fs::create_dir(&owner).unwrap();
+        assert_eq!(shared_storage(&owner, &link), Some(owner));
+        assert_eq!(shared_storage(&root.join("x"), &root.join("y")), None);
+    }
 
     #[test]
     fn cards_are_every_folder_under_storage_but_the_phones_own() {
