@@ -7,8 +7,8 @@
 node_modules/
 crates/tungstate-gui/ui/dist/
 
-# Store text split into files to paste, from store/print-copy.mjs
-crates/tungstate-gui/store/build/
+# Store text split into files to paste, from deploy/store/print-copy.mjs
+deploy/store/build/
 
 # Local state that must never be committed
 *.db

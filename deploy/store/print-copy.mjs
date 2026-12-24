@@ -3,8 +3,8 @@
  * Emits each store text field as its own plain .txt file, so nothing gets
  * copy-pasted into a console with a stray markdown heading attached.
  *
- *   node store/print-copy.mjs                 # write build/fields/*.txt
- *   node store/print-copy.mjs play title  # print one field to stdout
+ *   node deploy/store/print-copy.mjs                 # write build/fields/*.txt
+ *   node deploy/store/print-copy.mjs play title  # print one field to stdout
  */
 
 import { readFileSync, readdirSync, writeFileSync, mkdirSync, rmSync } from 'node:fs';

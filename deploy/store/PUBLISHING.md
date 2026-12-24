@@ -8,7 +8,7 @@ forms often: where the wording differs, the facts below still hold.
 - [x] The privacy and support pages open:
       `https://ifeanyiibekie.com/tungstate/privacy/` and `/support/`
 - [ ] The signing backup is stored off this Mac
-- [ ] `node store/check-copy.mjs` passes
+- [ ] `node deploy/store/check-copy.mjs` passes
 
 ## 2. Make the app
 
@@ -23,7 +23,7 @@ Raise `versionCode` in `tauri.android.conf.json` for every upload and commit.
 ```sh
 export JAVA_HOME=/Library/Java/JavaVirtualMachines/jdk-19.jdk/Contents/Home
 export TUNGSTATE_RC_GOOGLE_KEY=goog_...   # RevenueCat › Project › API keys
-crates/tungstate-gui/store/build-android.sh ~/Desktop
+deploy/store/build-android.sh ~/Desktop
 ```
 
 Upload the `.aab` to **Internal testing** first. In-app products can only be

@@ -34,7 +34,7 @@ in the free day, when it started.
   again and waits up to a second before the sheet opens.
 - **A build with no RevenueCat key sells and locks nothing.** That suits
   people who build it themselves, and it would be a disaster on Google Play,
-  so `store/build-android.sh` refuses to build without `TUNGSTATE_RC_GOOGLE_KEY`.
+  so `deploy/store/build-android.sh` refuses to build without `TUNGSTATE_RC_GOOGLE_KEY`.
 
 ## Try it
 

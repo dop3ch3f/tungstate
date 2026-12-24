@@ -4,9 +4,9 @@
  * and the phone screenshots. The screens are the app's own code answering
  * sample data (ui/src/dev/phone-mock.ts, `?shop`), photographed in Chrome.
  *
- *   node store/build.mjs            # everything, about two minutes
- *   node store/build.mjs icon       # or: feature, phone
- *   node store/build.mjs 03-moving  # one screenshot
+ *   node deploy/store/build.mjs            # everything, about two minutes
+ *   node deploy/store/build.mjs icon       # or: feature, phone
+ *   node deploy/store/build.mjs 03-moving  # one screenshot
  *
  * Needs Chrome, ImageMagick (`magick`), `rsvg-convert` and ui's node_modules.
  */
@@ -17,7 +17,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const here = dirname(fileURLToPath(import.meta.url));
-const ui = join(here, "../ui");
+const ui = join(here, "../../crates/tungstate-gui/ui");
 const out = join(here, "android");
 mkdirSync(join(out, "phone"), { recursive: true });
 

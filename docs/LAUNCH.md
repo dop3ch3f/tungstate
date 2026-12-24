@@ -36,14 +36,14 @@ traffic from the page, Restore purchases in the paywall code.
 Android goes first, on its own (decided 2026-12-24). iPhone is parked, not
 dropped; its column above is where to pick it up.
 
-1. **L1, Android ready to upload: done.** `store/build-android.sh` builds the
+1. **L1, Android ready to upload: done.** `deploy/store/build-android.sh` builds the
    bundle and refuses one that is unsigned, uncommitted or misnumbered.
 2. **L2, the unlock sheet: built.** Left: trial and purchase tried with a Play
    test account, once the RevenueCat key and the product exist.
 3. **L3, store kit: part done.** Listing copy, form answers and
-   `PUBLISHING.md` are in `crates/tungstate-gui/store/`. The privacy and
+   `PUBLISHING.md` are in `deploy/store/`. The privacy and
    support pages are live at `ifeanyiibekie.com/tungstate/`. The icon,
-   feature graphic and screenshots come from `store/build.mjs`. Left: the
+   feature graphic and screenshots come from `deploy/store/build.mjs`. Left: the
    permission video.
 4. **Closed test** on Play, on real phones and more than one brand of NAS.
 5. **Launch.**

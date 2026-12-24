@@ -1,6 +1,6 @@
 # Google Play listing: Tungstate
 
-`node store/check-copy.mjs` checks every limit. Keep the `## field (max N)`
+`node deploy/store/check-copy.mjs` checks every limit. Keep the `## field (max N)`
 headings as they are. Google allows All files access only when managing files
 is what the listing says the app is for, so files come first in every field.
 

@@ -29,8 +29,8 @@ would go in `ios/` and `copy/app-store.md`.
 ## Change the text
 
 1. Edit `copy/play.md`.
-2. `node store/check-copy.mjs` checks the limits.
-3. `node store/print-copy.mjs` writes `build/fields/*.txt` to paste from.
+2. `node deploy/store/check-copy.mjs` checks the limits.
+3. `node deploy/store/print-copy.mjs` writes `build/fields/*.txt` to paste from.
    Copying out of the Markdown can bring a heading along.
 
 Files come first in every field: Google allows All files access only to an app
@@ -38,19 +38,19 @@ whose listing says it manages files.
 
 ## Change the pictures
 
-Run from `crates/tungstate-gui`, after any change to how the phone app looks:
+Run from the top of the repo, after any change to how the phone app looks:
 
 ```sh
-node store/build.mjs            # everything
-node store/build.mjs phone      # the screenshots
-node store/build.mjs 03-moving  # one of them
+node deploy/store/build.mjs            # everything
+node deploy/store/build.mjs phone      # the screenshots
+node deploy/store/build.mjs 03-moving  # one of them
 ```
 
 - **Words, colours and order:** `SHOTS` in `build.mjs`.
-- **The files and servers shown:** `ui/src/dev/phone-mock.ts`, wherever it says
-  `shop`. Sample photos are in `ui/src/dev/shop/`, with credits.
+- **The files and servers shown:** `crates/tungstate-gui/ui/src/dev/phone-mock.ts`, wherever it says
+  `shop`. Sample photos are in `crates/tungstate-gui/ui/src/dev/shop/`, with credits.
 - **The icon:** `src/icon.svg`. The one on the phone is
-  `icons/android-foreground.svg`; change both together.
+  `crates/tungstate-gui/icons/android-foreground.svg`; change both together.
 
 The screenshots are the app's own screens running in Chrome with sample data,
 not captures from a phone. Look at each one before uploading it.

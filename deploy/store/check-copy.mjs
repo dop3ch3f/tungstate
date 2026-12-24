@@ -3,7 +3,7 @@
  * Asserts every store text field is inside its character limit.
  * Both consoles reject on paste, which is a slow way to find out — so check here.
  *
- *   node store/check-copy.mjs
+ *   node deploy/store/check-copy.mjs
  */
 
 import { readFileSync, readdirSync } from 'node:fs';
