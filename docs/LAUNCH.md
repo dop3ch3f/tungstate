@@ -40,8 +40,10 @@ dropped; its column above is where to pick it up.
    bundle and refuses one that is unsigned, uncommitted or misnumbered.
 2. **L2, the unlock sheet: built.** Left: trial and purchase tried with a Play
    test account, once the RevenueCat key and the product exist.
-3. **L3, store kit.** Listing copy, screenshots, privacy and support pages,
-   answers for every form, `PUBLISHING.md`.
+3. **L3, store kit: part done.** Listing copy, form answers and
+   `PUBLISHING.md` are in `crates/tungstate-gui/store/`. The privacy and
+   support pages are written in the personal website, not yet published. Left:
+   screenshots, icon, feature graphic, the permission video.
 4. **Closed test** on Play, on real phones and more than one brand of NAS.
 5. **Launch.**
 
