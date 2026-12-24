@@ -19,9 +19,9 @@ build has run on a real iPhone.
 | | Android | iPhone |
 |---|---|---|
 | Paywall | written, uncommitted; no unlock sheet on screen | same, and the iPhone half has never been built |
-| Version | every build says code 1, name 1.0; Play refuses a second upload | fixed at 1.0.0 |
-| Signing | test key only; needs an upload key and a backup of it | needs a distribution profile (Xcode makes it) |
-| Settings | says it is an Android TV app; remove | no reason given for local network or photos; the app would be refused the NAS, or crash on photos |
+| Version | done: 1.0.0, one place to raise it | fixed at 1.0.0 |
+| Signing | done: upload key made, backed up | needs a distribution profile (Xcode makes it) |
+| Settings | done: no longer says it is a TV app | no reason given for local network or photos; the app would be refused the NAS, or crash on photos |
 | Forms | All files access, foreground transfers, photo access and Data safety, with a video of each | App Privacy, a privacy manifest, encryption questions |
 | Both | privacy policy and support pages, listing copy, screenshots, feature graphic | |
 
@@ -33,17 +33,20 @@ traffic from the page, Restore purchases in the paywall code.
 
 ## Slices
 
-1. **L1, Android ready to upload.** Versions from one number, upload key,
-   TV entry removed, release app bundle.
+Android goes first, on its own (decided 2026-12-24). iPhone is parked, not
+dropped; its column above is where to pick it up.
+
+1. **L1, Android ready to upload: done.** `store/build-android.sh` builds the
+   bundle and refuses one that is unsigned, uncommitted or misnumbered.
 2. **L2, the unlock sheet.** Built from the approved mockup, then the paywall
-   work is committed. Trial and purchase tried with real test accounts.
+   work is committed. Trial and purchase tried with a Play test account.
 3. **L3, store kit.** Listing copy, screenshots, privacy and support pages,
    answers for every form, `PUBLISHING.md`.
-4. **Android closed test**, on real phones and more than one brand of NAS.
-5. **L4, iPhone Free up.** Read the library, send, check, then clear through
-   Apple's own prompt. Local network and photo permissions.
-6. **L5, iPhone on a real phone**, then TestFlight.
-7. **Launch both together.**
+4. **Closed test** on Play, on real phones and more than one brand of NAS.
+5. **Launch.**
+
+Later, for iPhone: Free up through the photo library, local network and photo
+permissions, a real iPhone, TestFlight.
 
 ## Only the owner can do
 
