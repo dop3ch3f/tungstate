@@ -5,7 +5,7 @@ forms often: where the wording differs, the facts below still hold.
 
 ## 1. Before the first upload
 
-- [ ] The privacy and support pages open:
+- [x] The privacy and support pages open:
       `https://ifeanyiibekie.com/tungstate/privacy/` and `/support/`
 - [ ] The signing backup is stored off this Mac
 - [ ] `node store/check-copy.mjs` passes
@@ -31,12 +31,51 @@ made once Google has a build that includes billing.
 
 ## 4. The product
 
-- Play Console › Monetize › In-app products: ID `tungstate.lifetime`, one-time,
-  $19.99, **active**.
-- RevenueCat: add the Play app (`com.ifeanyiibekie.tungstate`) and its service
-  account. Import the product, attach it to the entitlement `pro`, and put it
-  in the **current** offering as the **Lifetime** package. The app looks for
-  exactly those.
+"Permanent" marks what cannot be renamed, or what the app looks for by name.
+
+### RevenueCat, before the first upload
+
+| Asked for | Answer | |
+|---|---|---|
+| Project name | `Tungstate` | can change |
+| Project | its own, not shared with another app; the iPhone app joins it later | permanent |
+| App to add | Google Play, name `Tungstate Android` | can change |
+| Package name | `com.ifeanyiibekie.tungstate` | permanent |
+| Entitlement | identifier `pro`, description "Tungstate, bought once" | permanent |
+| Offering | identifier `default`, set as the default (current) offering | permanent |
+| Package in it | identifier **Lifetime** from the list (`$rc_lifetime`), not a custom one | permanent |
+| Restore behaviour | Transfer to new App User ID (already chosen) | can change |
+
+The key for the build is the Play app's public one, `goog_...`. Not the Test
+Store key: release builds made with it crash on purpose. Not a secret key
+(`sk_...`) either.
+
+RevenueCat also needs a Google service account (a JSON file, which is a
+secret: never commit or send it). Its guide:
+<https://www.revenuecat.com/docs/service-credentials/creating-play-service-credentials>.
+Google can take 36 hours to accept it, so do it early.
+
+### Google Play, after the first upload
+
+Play Console › Monetize with Play › Products › One-time products:
+
+| Asked for | Answer | |
+|---|---|---|
+| Product ID | `tungstate.lifetime` | permanent, even if deleted |
+| Name | `Tungstate, yours to keep` | can change |
+| Purchase option ID | `buy` | treat as permanent |
+| Type | Buy, not Rent | |
+| Price | $19.99, then **activate** it | can change |
+
+### RevenueCat, once the product exists
+
+1. Import `tungstate.lifetime` under the Play app.
+2. Set it to **non-consumable**. Otherwise RevenueCat uses the purchase up:
+   Google lets the person buy it again and a reinstall may not restore it.
+3. Attach it to `pro`, and to the Lifetime package in `default`.
+
+### Try it
+
 - Play Console › Settings › Licence testing: add your Google account, so a
   test purchase costs nothing.
 - On the phone, installed from the test link: start the free day, buy,
