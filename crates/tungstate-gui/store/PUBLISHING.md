@@ -29,6 +29,20 @@ crates/tungstate-gui/store/build-android.sh ~/Desktop
 Upload the `.aab` to **Internal testing** first. In-app products can only be
 made once Google has a build that includes billing.
 
+### Pictures
+
+`store/art/make.mjs` makes all of them from the app's own screens (start the
+preview first: `cd ui && npx vite --port 5175`):
+
+| Play asks for | File |
+|---|---|
+| App icon, 512 × 512 | `icon-512.png` |
+| Feature graphic, 1024 × 500 | `feature-1024x500.png` |
+| Phone screenshots, 1080 × 1920 | `1-files.png` to `7-organise.png`, in that order |
+
+Tablet screenshots are optional and not made. The words on each picture are in
+`SHOTS` in that script.
+
 ## 4. The product
 
 "Permanent" marks what cannot be renamed, or what the app looks for by name.

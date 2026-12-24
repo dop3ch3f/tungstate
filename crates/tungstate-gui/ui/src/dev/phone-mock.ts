@@ -1,3 +1,4 @@
+/// <reference types="vite/client" />
 // A fake engine for phone.html: one NAS with a few folders, so the phone
 // screens can be photographed without a phone. `?none` starts with no NAS,
 // `?tab=connections` opens a tab, `?press=Media|2026` taps buttons by their text in
@@ -14,6 +15,8 @@
 // `?unlock=fresh|trial|over|owned` sells the app (a build without a store key
 // sells nothing, the default); `?store=down|nothing` fails it, or finds no
 // purchase to restore.
+// `?shop` dresses it for the store's screenshots: sample photos from shop/, a
+// NAS with a plain name, and Android's font. `?tall=N` makes the screen N high.
 
 import { createApp } from "vue";
 import { mockIPC } from "@tauri-apps/api/mocks";
@@ -29,6 +32,29 @@ import { useClipboard } from "../phone/state/useClipboard";
 const params = new URLSearchParams(location.search);
 document.documentElement.dataset.theme = "retro";
 document.documentElement.dataset.tone = params.has("dark") ? "dark" : "light";
+
+const shop = params.has("shop");
+if (shop) dress();
+/** Real pictures for the engine's `thumb` scheme, and the phone's own font. */
+function dress() {
+  const photos = Object.values(import.meta.glob<string>("./shop/*.jpg", { eager: true, query: "?url", import: "default" }));
+  const real = window.fetch.bind(window);
+  // Same name, same photo: a duplicate has to look like its original.
+  const pick = (name: string) => photos[[...name].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7) % photos.length]!;
+  window.fetch = (input, init) => {
+    const path = /\/f\?p=([^&]+)/.exec(String(input))?.[1];
+    if (!chosen.size) inTurn();
+    return path ? real(chosen.get(nameOf(path)) ?? pick(nameOf(path)), init) : real(input, init);
+  };
+  const nameOf = (path: string) => decodeURIComponent(path).split("/").pop()!;
+  const chosen = new Map<string, string>();
+  // In turn for the lists shot, so no two neighbours are the same photo.
+  const inTurn = () =>
+    [...SHOP_CAMERA.map((f) => f.name), ...FINDINGS.map((f) => f.name)].forEach((name, i) => chosen.set(name, photos[(i * 5) % photos.length]!));
+  const font = document.createElement("style");
+  font.textContent = `@font-face { font-family: Roboto; src: url("${new URL("./shop/Roboto.ttf", import.meta.url).href}"); font-weight: 100 900; } html { --font: Roboto, sans-serif !important; }`;
+  document.head.append(font);
+}
 
 const area51: T.Connection = {
   name: "Area51", scheme: "smb", host: "area51.local", port: null, username: "me",
@@ -83,6 +109,14 @@ Object.assign(TREE, {
     at(`${SD}/DCIM/Camera`, "Trip", 0, 5, true),
   ],
 });
+const SHOP_CAMERA: T.Entry[] = Array.from({ length: 17 }, (_, i) => {
+  const video = i % 6 === 4;
+  const taken = day(Math.floor(i / 3)) + ((i * 97) % 480) * 60_000;
+  const stamp = new Date(taken).toISOString();
+  const name = `${video ? "VID" : "IMG"}_${stamp.slice(0, 10).replaceAll("-", "")}_${stamp.slice(11, 16).replace(":", "")}.${video ? "mp4" : "jpg"}`;
+  return { ...at(`${SD}/DCIM/Camera`, name, video ? 84_000_000 + i * 9_000_000 : 3_100_000 + ((i * 7) % 11) * 210_000, 0), modified: taken };
+});
+if (shop) TREE[`${SD}/DCIM/Camera`] = SHOP_CAMERA;
 TREE["Area51:Photos"] = [dir("Area51:Photos", "2026"), dir("Area51:Photos", "2025"), dir("Area51:Photos", "Phone")];
 TREE["Area51:"]!.push(dir("Area51:", "Photos"));
 const VOLUMES: T.Volume[] = [
@@ -97,7 +131,7 @@ let filesAccess: T.PhotoAccess = params.get("files") === "ask" ? "ask" : "full";
 const FINDINGS: T.PhotoAsset[] = [2026, 2025, 2024].flatMap((year, y) =>
   Array.from({ length: [9, 7, 4][y]! }, (_, i) => ({
     id: `content://media/${year}/${i}`, name: `${i % 3 ? "IMG" : "VID"}_${year}07${String(12 - i).padStart(2, "0")}_09${String(i).padStart(2, "0")}.${i % 3 ? "jpg" : "mp4"}`,
-    size: i % 3 ? 4_300_000 : 1_800_000_000, takenMs: Date.UTC(year, 6, 12 - i), year, kind: (i % 3 ? "photo" : "video") as T.PhotoAsset["kind"], favourite: year === 2026 && i === 2,
+    size: i % 3 ? 4_300_000 : 1_800_000_000, takenMs: Date.UTC(year, 6, 12 - i, shop ? 9 + ((i * 5) % 9) : 0, shop ? (i * 23) % 60 : 0), year, kind: (i % 3 ? "photo" : "video") as T.PhotoAsset["kind"], favourite: year === 2026 && i === 2,
   })));
 
 /** A pasted transfer, played out as the engine's events. */
@@ -160,8 +194,17 @@ function playBusy() {
 
 const parentOf = (p: string) => (p.endsWith(":") ? null : p.includes("/") ? p.slice(0, p.lastIndexOf("/")) : p.slice(0, p.indexOf(":") + 1));
 
-mockIPC((cmd, args) => {
-  const a = args as Record<string, unknown>;
+/** For the store, the NAS is called NAS on the way out, and back on the way in. */
+const swap = <V,>(value: V, pairs: [string, string][]): V =>
+  value === undefined ? value : JSON.parse(pairs.reduce((text, [from, to]) => text.replaceAll(from, to), JSON.stringify(value)));
+const SHOWN: [string, string][] = [["Area51", "NAS"], ["area51.local", "nas.local"], ["PlexMediaServer", "Home"]];
+
+mockIPC(async (cmd, args) => {
+  if (!shop) return answer(cmd, args as Record<string, unknown>);
+  return swap(await answer(cmd, swap(args as Record<string, unknown>, [["NAS:", "Area51:"], ['"NAS"', '"Area51"']])), SHOWN);
+}, { shouldMockEvents: true });
+
+function answer(cmd: string, a: Record<string, unknown>): unknown {
   switch (cmd) {
     case "list_connections": return saved;
     case "browse": {
@@ -245,9 +288,13 @@ mockIPC((cmd, args) => {
     case "discover": {
       const found: T.FoundServer[] = [
         { address: "192.168.31.71", name: "Area51", host: "Area51.local", offers: [{ kind: "ftp", port: 21 }, { kind: "smb", port: 445 }] },
-        { address: "192.168.31.40", name: null, host: null, offers: [{ kind: "smb", port: 445 }] },
+        { address: "192.168.31.40", name: shop ? "Office" : null, host: null, offers: [{ kind: "smb", port: 445 }] },
+        ...(shop ? [
+          { address: "192.168.31.52", name: "Studio", host: "studio.local", offers: [{ kind: "sftp" as const, port: 22 }] },
+          { address: "192.168.31.64", name: "Media box", host: "media.local", offers: [{ kind: "webdav" as const, port: 80 }] },
+        ] : []),
       ];
-      setTimeout(() => found.forEach((f) => void emit("discover://found", f)), 20);
+      setTimeout(() => found.forEach((f) => void emit("discover://found", shop ? swap(f, SHOWN) : f)), 20);
       return found;
     }
     case "connection_shares": return ["Backup", "homes", "Media", "Photos"];
@@ -260,7 +307,7 @@ mockIPC((cmd, args) => {
     case "tidy_folder": gate(); return { moved: 1204, skipped: 0, failed: 0, already_tidy: false } satisfies T.TidyDone;
     case "find_duplicates": {
       const cam = `${SD}/DCIM/Camera`;
-      const copy = (path: string, keep: boolean, size = 4_400_000) => ({ path, name: path.split("/").pop()!, size, mtime: null, keep, alike: null, thumb: null });
+      const copy = (path: string, keep: boolean, size = 4_400_000) => ({ path: path.replace(`${String(a.target)}/`, ""), name: path.split("/").pop()!, size, mtime: null, keep, alike: null, thumb: null });
       return {
         root: String(a.target), files: 412, extra_files: 3, reclaimable: 9_000_000, unsure: 0, networked: false, can_trash: false, looked_alike: true, online_only: 0, linked: [], unchecked: [],
         rows: [
@@ -282,17 +329,20 @@ mockIPC((cmd, args) => {
         ...Array.from({ length: 312 }, (_, i) => ({ from: `x${i}.jpg`, to: `2026/WhatsApp/Images/jpg/x${i}.jpg`, why: "" })),
         ...Array.from({ length: 188 }, (_, i) => ({ from: `r${i}.pdf`, to: `2026/Documents/pdf/r${i}.pdf`, why: "" })),
         ...Array.from({ length: 96 }, (_, i) => ({ from: `v${i}.mp4`, to: `2025/Videos/mp4/v${i}.mp4`, why: "" })),
+        // The store's picture of it fills the screen.
+        ...(shop ? [["2026/Telegram/Videos/mp4", 164], ["2026/Screenshots/png", 131], ["2025/WhatsApp/Images/jpg", 118], ["2025/Documents/docx", 74], ["2025/Archives/zip", 52], ["2024/Music/mp3", 69]] as const : []).flatMap(([to, n]) =>
+          Array.from({ length: n }, (_, i) => ({ from: `${to}-${i}`, to: `${to}/${i}`, why: "" }))),
       ],
     };
     default: throw new Error(`phone mock has no answer for ${cmd}`);
   }
-}, { shouldMockEvents: true });
+}
 
 // Headless Chrome will not make a window narrower than 500px, so the app is
 // held to a phone's 390 points here and the shot is cropped to it.
 const app = document.getElementById("app")!;
 app.style.width = "390px";
-app.style.height = "844px";
+app.style.height = `${params.get("tall") ?? 844}px`;
 // Makes #app the box that `position: fixed` sheets are placed in, as the
 // phone's screen is; otherwise they span the 500px window and are cropped.
 app.style.transform = "translateZ(0)";
@@ -325,7 +375,8 @@ const settle = () => new Promise((r) => setTimeout(r, 120));
 async function find(label: string): Promise<HTMLButtonElement | undefined> {
   for (let i = 0; i < 40; i++) {
     // By its words, or by its name for one that is only an icon (⋯).
-    const hit = Array.from(document.querySelectorAll("button")).find((b) => b.getAttribute("aria-label") === label || b.textContent?.includes(label));
+    // On screen and ready: a tab left behind keeps its buttons in the page.
+    const hit = Array.from(document.querySelectorAll("button")).filter((b) => !b.disabled && b.getClientRects().length > 0).find((b) => b.getAttribute("aria-label") === label || b.textContent?.includes(label));
     if (hit) return hit;
     await settle();
   }
