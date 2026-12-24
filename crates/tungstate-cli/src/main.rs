@@ -1048,6 +1048,8 @@ fn run_link(
         && std::io::IsTerminal::is_terminal(&std::io::stdin());
     let mut prompting;
     let mut fixed;
+    // `stdin().lock()`, which clippy suggests, cannot cross to a worker thread.
+    #[allow(unknown_lints, clippy::bufreader_stdin)]
     let resolver: &mut dyn ConflictResolver = if interactive {
         prompting = InteractiveResolver::new(
             std::io::BufReader::new(std::io::stdin()),
