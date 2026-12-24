@@ -40,6 +40,9 @@ tauri-plugin-dialog = { workspace = true }
 # The phone's photo library, for Free up space. On desktop it only says
 # there is no library, so the app is built the same way everywhere.
 tauri-plugin-photos = { path = "../tauri-plugin-photos" }
+# Buying on a phone, through RevenueCat. On desktop it only says there is no
+# store; desktop copies are unlocked by a key (slice M2).
+tauri-plugin-purchases = { path = "../tauri-plugin-purchases" }
 tracing = { workspace = true }
 # Shrinking the pictures previews find inside RAW, EPUB and Office files.
 image = { workspace = true }

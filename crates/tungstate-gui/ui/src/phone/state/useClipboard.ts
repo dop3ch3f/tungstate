@@ -8,6 +8,9 @@
 import { computed, shallowRef } from "vue";
 import { transfers } from "../../engine/commands";
 import { legsFor } from "../lib/paths";
+import { useUnlock } from "./useUnlock";
+
+const unlock = useUnlock();
 
 export type Op = "copy" | "move";
 
@@ -20,8 +23,9 @@ export interface Clip {
   from: string;
   /** Locations; empty for Free up, which names its photos itself. */
   paths: string[];
-  /** Free up's own landing, given the folder chosen. */
-  land?: (destination: string) => Promise<void>;
+  /** Free up's own landing, given the folder chosen. False when it did not
+   *  start because they said not now, which keeps the clipboard. */
+  land?: (destination: string) => Promise<boolean>;
 }
 
 /** What a phone transfer asks of the engine, besides the files. */
@@ -63,14 +67,16 @@ export function requestFor(op: Op, paths: string[], destination: string) {
   return { legs: legsFor(paths, destination), source_policy: op === "move" ? "delete" : "keep", ...PHONE };
 }
 
-/** Land what is held in `destination`. Throws with the engine's sentence. */
+/** Land what is held in `destination`. Throws with the engine's sentence.
+ *  Not now on the unlock sheet leaves the clipboard as it was. */
 async function paste(destination: string, label: string) {
   const held = clip.value;
   if (!held) return;
   if (held.land) {
-    await held.land(destination);
+    if (!(await held.land(destination))) return;
   } else {
-    const accepted = await transfers.start(requestFor(held.op, held.paths, destination));
+    const accepted = await unlock.run(held.op, () => transfers.start(requestFor(held.op, held.paths, destination)));
+    if (!accepted) return;
     started.value = { job: accepted.job, op: held.op, what: held.what, to: label, destination, paths: held.paths };
   }
   clip.value = null;
@@ -81,7 +87,8 @@ async function paste(destination: string, label: string) {
 async function again(paths: string[]) {
   const was = started.value;
   if (!was || !paths.length) return;
-  const accepted = await transfers.start(requestFor(was.op, paths, was.destination));
+  const accepted = await unlock.run(was.op, () => transfers.start(requestFor(was.op, paths, was.destination)));
+  if (!accepted) return;
   started.value = { ...was, job: accepted.job, paths };
 }
 

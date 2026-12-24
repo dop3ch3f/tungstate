@@ -85,10 +85,10 @@ function chooseWhere() {
 }
 
 /** "Move here" in window 2: the run, into that folder on that connection. */
-async function land(destination: string) {
+async function land(destination: string): Promise<boolean> {
   const connection = connectionOf(destination);
   if (!connection) throw new Error("Choose a folder on a connection; Free up moves them off this phone.");
-  await run.start({
+  const began = await run.start({
     connection,
     folder: destination.slice(connection.length + 1),
     filter: lib.filter.value,
@@ -100,6 +100,7 @@ async function land(destination: string) {
     verify: run.check.value,
   });
   if (run.problem.value) throw new Error(run.problem.value);
+  return began;
 }
 </script>
 

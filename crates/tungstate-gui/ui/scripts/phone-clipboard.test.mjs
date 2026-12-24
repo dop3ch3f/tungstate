@@ -48,8 +48,9 @@ test("Free up's findings land their own way, not as a transfer", async () => {
   const landed = [];
   engine.calls.length = 0;
   const c = useClipboard();
-  c.hold({ op: "move", what: "3,213 items", bytes: 1, from: "Free up", paths: [], land: async (to) => void landed.push(to) });
+  c.hold({ op: "move", what: "3,213 items", bytes: 1, from: "Free up", paths: [], land: async (to) => landed.push(to) > 0 });
   await c.paste("Area51:Photos/Phone", "Phone");
+  assert.equal(c.held.value, false);
   assert.deepEqual(landed, ["Area51:Photos/Phone"]);
   assert.ok(!engine.calls.some((x) => x.cmd === "start_transfer"));
 });

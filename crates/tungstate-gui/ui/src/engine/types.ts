@@ -907,6 +907,24 @@ export interface FreeUpTick {
   current: string;
 }
 
+/** Where this person stands with the free day and the purchase. */
+export type Standing =
+  | { state: "owned" }
+  /** The free day has not been started. */
+  | { state: "fresh" }
+  | { state: "trial"; endsMs: number }
+  | { state: "over" };
+
+export type UnlockView = Standing & {
+  /** In the person's own currency; null when the store has not said. */
+  price: string | null;
+  /** False where no store sells it: desktop, and copies someone built. */
+  sold: boolean;
+  /** The store's sheet was closed without buying. */
+  cancelled: boolean;
+  trialMs: number;
+};
+
 /** How a Free up run ended. */
 export interface FreeUpRan {
   checked: number;

@@ -20,9 +20,11 @@ import MovingScreen from "./files/MovingScreen.vue";
 import MovingBar from "./files/MovingBar.vue";
 import PButton from "./ui/PButton.vue";
 import PSheet from "./ui/PSheet.vue";
+import PUnlock from "./ui/PUnlock.vue";
 import { useFreeUp } from "./state/useFreeUp";
 import { useClipboard } from "./state/useClipboard";
 import { useWindows } from "./state/useWindows";
+import { useUnlock } from "./state/useUnlock";
 import { nameOf } from "./lib/paths";
 
 const nav = usePhoneNav();
@@ -30,6 +32,7 @@ const run = useFreeUp();
 const board = useClipboard();
 const w = useWindows();
 const t = useTransfer();
+const unlock = useUnlock();
 // A Free up run takes the whole screen, tabs and all, until it is done with.
 const freeing = computed(() => run.phase.value !== "idle");
 
@@ -82,6 +85,7 @@ let unlistenBack: { unregister: () => Promise<void> } | undefined;
 function shownAgain() {
   if (document.visibilityState !== "visible") return;
   void catchUp();
+  void unlock.refresh();
   if (!t.running.value) void t.refreshStranded();
 }
 
@@ -91,6 +95,7 @@ onMounted(async () => {
   await attachTransferStream();
   void catchUp();
   void t.refreshStranded();
+  void unlock.refresh();
   void readInsets();
   if (!isAndroid()) return;
   try {
@@ -138,6 +143,7 @@ async function identical(remove: boolean) {
     <div v-show="selecting || moving" class="inset"></div>
     <p v-if="leaving" class="toast" role="status">Press back again to leave</p>
 
+    <PUnlock v-if="unlock.asking.value" />
     <PSheet
       v-if="t.identical.value"
       :title="`${nameOf(t.identical.value.path)} is already there`"

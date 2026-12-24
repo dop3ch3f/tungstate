@@ -11,6 +11,9 @@
 // `?slow=MS` holds every folder listing that long, to photograph the loader.
 // `?busy` opens on a Move of 400 files played at the engine's pace (photos
 // finishing several a second, a video every so often), to watch the list.
+// `?unlock=fresh|trial|over|owned` sells the app (a build without a store key
+// sells nothing, the default); `?store=down|nothing` fails it, or finds no
+// purchase to restore.
 
 import { createApp } from "vue";
 import { mockIPC } from "@tauri-apps/api/mocks";
@@ -46,6 +49,17 @@ const FTP_TREE: Record<string, string[]> = {
 };
 let checked = 0;
 let photoAccess: T.PhotoAccess = (params.get("photos") as T.PhotoAccess | null) ?? "full";
+
+const selling = params.get("unlock");
+let standing: T.Standing =
+  selling === "trial" ? { state: "trial", endsMs: Date.now() + 17.4 * 3_600_000 }
+  : selling === "fresh" || selling === "over" ? { state: selling } : { state: "owned" };
+const unlockView = (): T.UnlockView => ({ ...standing, price: selling ? "$19.99" : null, sold: selling !== null, cancelled: false, trialMs: 86_400_000 });
+/** The engine's refusal, for the commands that start a tool. */
+function gate() {
+  if (standing.state === "fresh") throw "locked: start the free day or buy tungstate to use this";
+  if (standing.state === "over") throw "locked: the free day is over; buy tungstate to keep using this";
+}
 
 const GB = 1024 ** 3;
 const dir = (path: string, name: string): T.Entry => ({ name, path: `${path}/${name}`.replace(":/", ":"), is_dir: true, size: 0, modified: null });
@@ -179,7 +193,13 @@ mockIPC((cmd, args) => {
     case "transfer_ledger": return { job: null, rows: [], waiting: null, ended: null } satisfies T.LedgerView;
     case "cancel_run": return null;
     case "resolve_identical": return null;
-    case "start_transfer": playTransfer(a.request as T.TransferRequest); return { started: true, waiting: 0, job: 7 } satisfies T.Accepted;
+    case "unlock_status": return unlockView();
+    case "start_trial": standing = { state: "trial", endsMs: Date.now() + 86_400_000 }; return unlockView();
+    case "buy_tungstate": case "restore_purchases":
+      if (params.get("store") === "down") throw "[NetworkError] - Error performing request.";
+      if (cmd === "buy_tungstate" || params.get("store") !== "nothing") standing = { state: "owned" };
+      return unlockView();
+    case "start_transfer": gate(); playTransfer(a.request as T.TransferRequest); return { started: true, waiting: 0, job: 7 } satisfies T.Accepted;
     case "settings_problems": return [];
     case "settings_folders": return FTP_TREE[String(a.path)] ?? [];
     case "test_settings": return { entries: 3, root: "PlexMediaServer", names: ["Media", "Phone", "Backups"], accepts_files: true, server: null } satisfies T.Probe;
@@ -201,6 +221,7 @@ mockIPC((cmd, args) => {
     // A Free up run, part-way through 41 GB. Late enough that the screen has
     // a pace to work out the time left from.
     case "free_up_start": {
+      gate();
       const ending = params.get("run");
       setTimeout(() => void emit("freeup://progress", { done: 1448, checked: 1448, count: 3214, bytes: Math.round(18.4 * GB), total: 41 * GB, current: "IMG_4471.HEIC" } satisfies T.FreeUpTick), ending ? 50 : 5200);
       const ran = (checked: number, gb: number, extra: Partial<T.FreeUpRan> = {}): T.FreeUpRan => ({ checked, checked_bytes: Math.round(gb * GB), kept: 3214 - checked, stopped: false, problem: null, reason: checked < 3214 ? "IMG_0412.HEIC: the photo library would not open it" : null, ...extra });
@@ -235,6 +256,8 @@ mockIPC((cmd, args) => {
     // Duplicates: two groups in the camera folder.
     case "past_cleanups": case "past_tidies": case "recent_scans": return [];
     case "duplicate_action": return null;
+    case "clear_duplicates": gate(); return { plan: 3, files: 3, bytes: 104_000_000, reversible: true };
+    case "tidy_folder": gate(); return { moved: 1204, skipped: 0, failed: 0, already_tidy: false } satisfies T.TidyDone;
     case "find_duplicates": {
       const cam = `${SD}/DCIM/Camera`;
       const copy = (path: string, keep: boolean, size = 4_400_000) => ({ path, name: path.split("/").pop()!, size, mtime: null, keep, alike: null, thumb: null });

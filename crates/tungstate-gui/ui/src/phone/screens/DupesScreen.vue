@@ -12,7 +12,9 @@ import { ago, bytes, plural } from "../../lib/format";
 import { attachDupeStream, useDupes } from "../../state/useDupes";
 import { useBack } from "../lib/back";
 import { childOf, nameOf, parentOf, placeName } from "../lib/paths";
+import { isLocked } from "../lib/unlock";
 import { useStorage } from "../state/useStorage";
+import { useUnlock } from "../state/useUnlock";
 import PButton from "../ui/PButton.vue";
 import PPlaces from "../ui/PPlaces.vue";
 import PScreen from "../ui/PScreen.vue";
@@ -22,6 +24,7 @@ import PTrouble from "../ui/PTrouble.vue";
 
 const d = useDupes();
 const store = useStorage();
+const unlock = useUnlock();
 const where = ref<string | null>(null);
 const past = shallowRef<PastRun[]>([]);
 const said = ref<string | null>(null);
@@ -98,7 +101,15 @@ async function find() {
   await d.look(where.value);
 }
 async function clear() {
-  await d.clear("set-aside");
+  // useDupes, shared with the desktop, keeps a refusal as its problem; being
+  // locked is not one, so it is taken back and asked about instead.
+  await unlock.run("duplicates", async () => {
+    await d.clear("set-aside");
+    const refused = d.problem.value;
+    if (!isLocked(refused)) return;
+    d.problem.value = null;
+    throw refused;
+  });
   await loadPast();
 }
 /** The holding folder of the place the last clear-out was in. */

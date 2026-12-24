@@ -502,6 +502,7 @@ pub(crate) fn free_up_findings(filter: Filter, app: AppHandle) -> Result<Vec<Ass
 #[tauri::command]
 pub(crate) fn free_up_start(start: Start, app: AppHandle) -> Result<(), String> {
     let state = app.state::<App>();
+    state.paid.require(&state.journal)?;
     let verify = match start.verify.as_str() {
         "readback" => VerifyLevel::Readback,
         "size" => VerifyLevel::Size,

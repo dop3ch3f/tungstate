@@ -18,7 +18,7 @@ build has run on a real iPhone.
 
 | | Android | iPhone |
 |---|---|---|
-| Paywall | written, uncommitted; no unlock sheet on screen | same, and the iPhone half has never been built |
+| Paywall | done on screen; a real purchase not tried yet | same screens, and the iPhone half has never been built |
 | Version | done: 1.0.0, one place to raise it | fixed at 1.0.0 |
 | Signing | done: upload key made, backed up | needs a distribution profile (Xcode makes it) |
 | Settings | done: no longer says it is a TV app | no reason given for local network or photos; the app would be refused the NAS, or crash on photos |
@@ -38,8 +38,8 @@ dropped; its column above is where to pick it up.
 
 1. **L1, Android ready to upload: done.** `store/build-android.sh` builds the
    bundle and refuses one that is unsigned, uncommitted or misnumbered.
-2. **L2, the unlock sheet.** Built from the approved mockup, then the paywall
-   work is committed. Trial and purchase tried with a Play test account.
+2. **L2, the unlock sheet: built.** Left: trial and purchase tried with a Play
+   test account, once the RevenueCat key and the product exist.
 3. **L3, store kit.** Listing copy, screenshots, privacy and support pages,
    answers for every form, `PUBLISHING.md`.
 4. **Closed test** on Play, on real phones and more than one brand of NAS.
@@ -53,6 +53,8 @@ permissions, a real iPhone, TestFlight.
 - Make the app records in App Store Connect and Play Console.
 - Make the products: `tungstate.lifetime` on both, and a free "1-day Trial"
   item on the App Store. Apple asks for that style of name.
+- In Play Console the app is **Free**, with the purchase inside it. A free app
+  can never be made paid later; the trial needs it free.
 - Make a RevenueCat project for tungstate, separate from Debt Manager's. Its
   entitlement identifier must be exactly `pro`; Debt Manager's first buyer
   stayed locked out over that.

@@ -4,6 +4,8 @@
 # tauri.android.conf.json. Raise `versionCode` there for every upload; Play
 # refuses one it has seen.
 #   JAVA_HOME must be an arm64 JDK 17 to 24.
+#   TUNGSTATE_RC_GOOGLE_KEY is RevenueCat's public key for the Play app
+#   (goog_…). Without one the app sells nothing and locks nothing.
 # Usage: store/build-android.sh OUTDIR
 set -eu
 cd "$(dirname "$0")/.."
@@ -13,6 +15,11 @@ die() { echo "stopped: $1" >&2; exit 1; }
 
 [ -z "$(git status --porcelain -- ../..)" ] || die "there are uncommitted changes, and they would go in the bundle"
 [ -f gen/android/keystore.properties ] || die "gen/android/keystore.properties is missing, so it would be unsigned"
+
+case "${TUNGSTATE_RC_GOOGLE_KEY:-}" in
+  goog_?*) ;;
+  *) die "TUNGSTATE_RC_GOOGLE_KEY is not RevenueCat's Google key (goog_…), so everyone would get the app for free" ;;
+esac
 
 name=$(sed -n 's/.*"version": "\(.*\)".*/\1/p' tauri.android.conf.json)
 code=$(sed -n 's/.*"versionCode": \([0-9]*\).*/\1/p' tauri.android.conf.json)

@@ -14,6 +14,10 @@ import { ref, shallowRef, watch } from "vue";
 import { freeUp } from "../../engine/commands";
 import { freeUpEvents, type UnlistenFn } from "../../engine/events";
 import type { CheckLevel, FreeUpRan, FreeUpStart, FreeUpTick, Removed } from "../../engine/types";
+import { isLocked } from "../lib/unlock";
+import { useUnlock } from "./useUnlock";
+
+const unlock = useUnlock();
 
 export type Phase = "idle" | "starting" | "running" | "pausing" | "paused" | "stopping" | "done";
 
@@ -49,22 +53,41 @@ function attach(): Promise<UnlistenFn[]> {
   return listening;
 }
 
-async function start(next: FreeUpStart) {
+/** False when it did not start: `problem` says why, or they said not now. */
+async function start(next: FreeUpStart): Promise<boolean> {
   await attach();
-  asked.value = next;
+  const was = { phase: phase.value, ran: ran.value, tick: tick.value };
   problem.value = null;
-  ran.value = null;
-  tick.value = null;
-  cleared.value = null;
-  phase.value = "starting";
   try {
-    await freeUp.start(next);
+    const began = await unlock.run("free up", async () => {
+      asked.value = next;
+      ran.value = null;
+      tick.value = null;
+      cleared.value = null;
+      phase.value = "starting";
+      try {
+        await freeUp.start(next);
+        return true;
+      } catch (e) {
+        // Locked: the unlock sheet opens over where they were, and a paused
+        // run is still paused if they say not now.
+        if (isLocked(e)) {
+          phase.value = was.phase;
+          ran.value = was.ran;
+          tick.value = was.tick;
+        }
+        throw e;
+      }
+    });
+    if (!began) return false;
     since.value = Date.now();
     // A short run can end before its start is even acknowledged.
     if (phase.value === "starting") phase.value = "running";
+    return true;
   } catch (e) {
     problem.value = String(e);
     phase.value = "idle";
+    return false;
   }
 }
 

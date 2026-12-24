@@ -12,10 +12,13 @@ import { ago, bytes, plural } from "../../lib/format";
 import { useBack } from "../lib/back";
 import { destinations, layoutFor } from "../lib/organise";
 import { nameOf } from "../lib/paths";
+import { useUnlock } from "../state/useUnlock";
 import PButton from "../ui/PButton.vue";
 import PPlaces from "../ui/PPlaces.vue";
 import PScreen from "../ui/PScreen.vue";
 import PTrouble from "../ui/PTrouble.vue";
+
+const unlock = useUnlock();
 
 type Phase = "start" | "layouts" | "preview" | "running" | "done";
 const phase = ref<Phase>("start");
@@ -91,9 +94,18 @@ async function showPreview() {
 
 const run = () =>
   act(async () => {
-    phase.value = "running";
     try {
-      done.value = await folders.tidy(root.value!);
+      const tidied = await unlock.run("organise", async () => {
+        phase.value = "running";
+        try {
+          return await folders.tidy(root.value!);
+        } catch (e) {
+          phase.value = "preview";
+          throw e;
+        }
+      });
+      if (!tidied) return;
+      done.value = tidied;
       plan.value = (await folders.preview(root.value!).catch(() => null))?.undoable ?? null;
       phase.value = "done";
       await loadPast();

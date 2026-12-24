@@ -2451,6 +2451,12 @@
           "markdownDescription": "Denies the restart command without any pre-configured scope."
         },
         {
+          "description": "Nothing for the window: purchases are made through the app's own commands.",
+          "type": "string",
+          "const": "purchases:default",
+          "markdownDescription": "Nothing for the window: purchases are made through the app's own commands."
+        },
+        {
           "description": "This permission set configures which kind of\nupdater functions are exposed to the frontend.\n\n#### Granted Permissions\n\nThe full workflow from checking for updates to installing them\nis enabled.\n\n\n#### This default permission set includes:\n\n- `allow-check`\n- `allow-download`\n- `allow-install`\n- `allow-download-and-install`",
           "type": "string",
           "const": "updater:default",

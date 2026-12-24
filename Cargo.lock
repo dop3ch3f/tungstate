@@ -7953,6 +7953,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "tauri-plugin-purchases"
+version = "0.1.0-alpha.23"
+dependencies = [
+ "serde",
+ "tauri",
+ "tauri-plugin",
+ "thiserror 2.0.20",
+]
+
+[[package]]
 name = "tauri-plugin-updater"
 version = "2.13.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -8764,6 +8774,7 @@ dependencies = [
  "tauri-plugin-dialog",
  "tauri-plugin-photos",
  "tauri-plugin-process",
+ "tauri-plugin-purchases",
  "tauri-plugin-updater",
  "tempfile",
  "tracing",

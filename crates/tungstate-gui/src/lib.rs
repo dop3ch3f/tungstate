@@ -15,6 +15,7 @@ mod bridge;
 mod clouds;
 mod discover;
 mod dupes;
+mod entitlement;
 mod fileops;
 mod following;
 mod freeup;
@@ -98,6 +99,8 @@ struct App {
     ledger: Arc<Mutex<ledger::Ledger>>,
     /// How the last transfer ended, for a window that missed its `done`.
     ended: Mutex<Option<Ended>>,
+    /// Whether the tools may run: the phone's trial and purchase.
+    paid: entitlement::Paid,
 }
 
 /// Work waiting for a worker, and whether a worker is there to take it.
@@ -622,6 +625,7 @@ fn folder_preview(root: String, state: State<'_, App>) -> Result<govern::Preview
 
 #[tauri::command(async)]
 fn tidy_folder(root: String, state: State<'_, App>) -> Result<govern::TidyDone, String> {
+    state.paid.require(&state.journal)?;
     let spot = govern::open(&root, &state.journal)?;
 
     // Close the books on anything a dead process left in flight, before
@@ -987,6 +991,8 @@ fn run_sync(
     confirmed: bool,
     app: AppHandle,
 ) -> Result<sync::QueuedView, String> {
+    let state = app.state::<App>();
+    state.paid.require(&state.journal)?;
     sync::submit(
         &app,
         sync::Job {
@@ -1049,6 +1055,7 @@ fn clear_duplicates(
     extras: String,
     state: State<'_, App>,
 ) -> Result<dupes::ClearedView, String> {
+    state.paid.require(&state.journal)?;
     let extras = match extras.as_str() {
         "set-aside" => tungstate_core::dupes::Extras::SetAside,
         "trash" => tungstate_core::dupes::Extras::Trash,
@@ -2359,6 +2366,7 @@ fn start_transfer_inner(request: TransferRequest, app: AppHandle) -> Result<Acce
         return Err("nothing is selected".to_string());
     }
     let state = app.state::<App>();
+    state.paid.require(&state.journal)?;
 
     // Validate every leg before creating anything, so a bad second leg cannot
     // leave a half-configured exchange behind.
@@ -2754,7 +2762,34 @@ fn set_at_once(files: usize, state: State<'_, App>) {
 
 #[tauri::command]
 fn run_link(name: String, app: AppHandle) -> Result<Accepted, String> {
+    let state = app.state::<App>();
+    state.paid.require(&state.journal)?;
     spawn_run(&app, vec![name])
+}
+
+/// Where this person stands with the trial and the purchase, asked of the
+/// store afresh. Async: the store's answer arrives on the main thread.
+#[tauri::command(async)]
+fn unlock_status(state: State<'_, App>) -> Result<entitlement::UnlockView, String> {
+    state.paid.refresh(&state.journal)
+}
+
+/// Starts the free day; asking again never moves its start.
+#[tauri::command(async)]
+fn start_trial(state: State<'_, App>) -> Result<entitlement::UnlockView, String> {
+    state.paid.start_trial(&state.journal)
+}
+
+/// Shows the store's own sheet for the lifetime purchase.
+#[tauri::command(async)]
+fn buy_tungstate(state: State<'_, App>) -> Result<entitlement::UnlockView, String> {
+    state.paid.buy(&state.journal)
+}
+
+/// Asks the store for anything this store account bought before.
+#[tauri::command(async)]
+fn restore_purchases(state: State<'_, App>) -> Result<entitlement::UnlockView, String> {
+    state.paid.restore(&state.journal)
 }
 
 /// Queue a transfer, starting the worker if none is running.
@@ -3312,6 +3347,7 @@ fn new_app(journal: Journal, watcher: Arc<watching::Watching>) -> App {
         freeup: freeup::FreeUp::default(),
         ledger: Arc::default(),
         ended: Mutex::new(None),
+        paid: entitlement::Paid::default(),
     }
 }
 
@@ -3386,7 +3422,8 @@ pub fn run() {
         // Closing stops the drain, which is safe: the operation stays
         // `intended`, and the next launch offers to finish or clear it.
         .plugin(tauri_plugin_dialog::init())
-        .plugin(tauri_plugin_photos::init());
+        .plugin(tauri_plugin_photos::init())
+        .plugin(tauri_plugin_purchases::init());
     // Updates come from the latest tagged release, signed by a key whose
     // public half is in tauri.conf.json; the window asks before any. Phones
     // are updated by their store, which forbids an app replacing itself.
@@ -3409,6 +3446,17 @@ pub fn run() {
                 });
                 app.manage(new_app(open_journal()?, Arc::clone(&watcher)));
             }
+            let handle = app.handle().clone();
+            app.state::<App>()
+                .paid
+                .install(entitlement::store_for(&handle));
+            // Asked off the main thread: the store answers on it.
+            std::thread::spawn(move || {
+                let state = handle.state::<App>();
+                if let Err(error) = state.paid.refresh(&state.journal) {
+                    tracing::warn!(%error, "the store could not be asked at launch");
+                }
+            });
             begin_watching_if_wanted(&app.handle().clone(), &watcher);
             following::restart(app.handle());
             Ok(())
@@ -3425,6 +3473,10 @@ pub fn run() {
             fileops::delete_entries,
             freeup::free_up_stop,
             freeup::free_up_clear,
+            unlock_status,
+            start_trial,
+            buy_tungstate,
+            restore_purchases,
             transfer_queue,
             remove_from_queue,
             settings_problems,

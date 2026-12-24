@@ -5,7 +5,7 @@
      Matches docs/mobile/approved-files/home.png. Until All files access is
      on, it asks for that instead: without it there is nothing to show. -->
 <script setup lang="ts">
-import { computed, onMounted } from "vue";
+import { computed, onMounted, onUnmounted, ref } from "vue";
 import { bytes } from "../../lib/format";
 import { useConnections } from "../../state/useConnections";
 import { usePhoneNav } from "../nav";
@@ -14,6 +14,10 @@ import { connectionOf, nameOf, parentOf, topOf } from "../lib/paths";
 import { useStorage } from "../state/useStorage";
 import { useDiscovery } from "../state/useDiscovery";
 import { offersLine } from "../lib/discovery";
+import { standingLine } from "../lib/unlock";
+import { useUnlock } from "../state/useUnlock";
+import Pixels from "../../ui/Pixels.vue";
+import PSheet from "../ui/PSheet.vue";
 import type { FoundServer } from "../../engine/types";
 import PThumb from "../ui/PThumb.vue";
 import { useWindows } from "../state/useWindows";
@@ -35,6 +39,26 @@ onMounted(() => {
   void conns.load();
   if (!net.looked.value) void net.look();
 });
+
+const unlock = useUnlock();
+const menu = ref(false);
+function openMenu() {
+  unlock.clear();
+  menu.value = true;
+}
+// "17 h left" counts down while the screen stays open.
+let clock: ReturnType<typeof setInterval> | undefined;
+onMounted(() => {
+  unlock.now.value = Date.now();
+  clock = setInterval(() => (unlock.now.value = Date.now()), 30_000);
+});
+onUnmounted(() => clearInterval(clock));
+function refresh() {
+  menu.value = false;
+  void store.load();
+  void conns.load();
+  void net.look();
+}
 
 function add(found: FoundServer) {
   net.adding.value = found;
@@ -74,6 +98,7 @@ function within(path: string): string {
     <div class="head">
       <PTile v-bind="HOME_LOOK" :size="38" />
       <h1>Files</h1>
+      <button class="iconbtn" aria-label="More" @click="openMenu"><Pixels of="more" :size="22" /></button>
     </div>
     <div class="body">
       <PTrouble v-if="store.problem.value" :error="store.problem.value" />
@@ -101,6 +126,8 @@ function within(path: string): string {
           <span class="chev" aria-hidden="true">›</span>
         </button>
       </div>
+
+      <p v-if="unlock.sold.value && unlock.state.value === 'trial'" class="day"><Pixels of="history" :size="16" />{{ standingLine(unlock.view.value!, unlock.now.value) }}</p>
 
       <template v-if="store.access.value === 'full'">
         <h2>On this phone</h2>
@@ -147,15 +174,48 @@ function within(path: string): string {
       </template>
     </div>
     <ClipBar :folder="null" />
+    <PSheet v-if="menu" title="Files" @close="menu = false">
+      <div class="options">
+        <button class="option" :aria-pressed="w.hidden.value" @click="w.setHidden(!w.hidden.value); menu = false">Show hidden files<span v-if="w.hidden.value" aria-hidden="true">✓</span></button>
+        <button class="option" @click="refresh">Refresh</button>
+      </div>
+      <template v-if="unlock.sold.value">
+        <PTrouble v-if="unlock.trouble.value" class="flush" :error="unlock.trouble.value.says" :detail="unlock.trouble.value.detail ?? undefined" />
+        <p v-if="unlock.note.value" class="note" role="status">{{ unlock.note.value }}</p>
+        <div class="options">
+          <div v-if="unlock.state.value === 'owned'" class="option">Tungstate<span>Bought</span></div>
+          <template v-else>
+            <button class="option buy" :disabled="!!unlock.busy.value" @click="unlock.buy()">
+              <span class="two"><b>Buy Tungstate</b><small>{{ standingLine(unlock.view.value!, unlock.now.value) }}</small></span>
+              <span>{{ unlock.view.value!.price }}</span>
+            </button>
+            <button class="option" :disabled="!!unlock.busy.value" @click="unlock.restore()">Restore a purchase</button>
+          </template>
+        </div>
+      </template>
+    </PSheet>
   </section>
 </template>
 
 <style scoped>
 .home { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .head { flex: none; display: flex; align-items: center; gap: 12px; padding: 10px 20px 12px; }
-h1 { margin: 0; font-size: 32px; line-height: 1.08; font-weight: 800; letter-spacing: -0.6px; }
+h1 { flex: 1; margin: 0; font-size: 32px; line-height: 1.08; font-weight: 800; letter-spacing: -0.6px; }
 h2 { margin: 16px 0 8px; font-size: 15px; font-weight: 800; }
 .body { flex: 1; min-height: 0; overflow-y: auto; padding: 0 20px 20px; }
+.iconbtn { flex: none; display: grid; place-items: center; width: 44px; height: 44px; color: var(--text); background: var(--panel); border: 2px solid var(--edge); border-radius: 8px; box-shadow: 3px 3px 0 var(--edge); }
+.iconbtn:active { transform: translate(3px, 3px); box-shadow: none; }
+.day { display: flex; align-items: center; gap: 10px; margin: 12px 4px 0; font-size: 15px; font-weight: 700; color: var(--text-quiet); }
+.options { display: flex; flex-direction: column; overflow: hidden; background: var(--panel); border: 2px solid var(--edge); border-radius: 8px; }
+.option { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 52px; padding: 0 16px; font: inherit; font-size: 16px; font-weight: 700; text-align: left; color: var(--text); background: none; border: 0; border-top: 2px solid var(--edge); }
+.option:first-child { border-top: 0; }
+button.option:active { background: var(--surface-hover); }
+.option:disabled { opacity: 0.55; }
+.buy { min-height: 70px; }
+.two { display: flex; flex-direction: column; gap: 2px; }
+.two small { font-size: 15px; font-weight: 500; }
+.flush { margin: 0; }
+.note { margin: 0; font-size: 15px; font-weight: 700; line-height: 1.4; }
 .quiet { font-size: 14px; color: var(--text-quiet); }
 .card { display: flex; flex-direction: column; gap: 12px; margin-bottom: 14px; padding: 18px; background: var(--panel); border: 2px solid var(--edge); border-radius: 8px; }
 .card b { font-size: 19px; }

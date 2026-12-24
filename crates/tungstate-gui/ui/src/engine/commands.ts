@@ -242,6 +242,16 @@ export const files = {
 };
 
 /** Free up space: send photos to a connection, check each, then clear. */
+/** The free day and the purchase. A tool refused for want of either rejects
+ *  with an error starting `locked:`. */
+export const unlock = {
+  status: () => invoke<T.UnlockView>("unlock_status"),
+  startTrial: () => invoke<T.UnlockView>("start_trial"),
+  /** Answers once the store's own sheet is bought from or closed. */
+  buy: () => invoke<T.UnlockView>("buy_tungstate"),
+  restore: () => invoke<T.UnlockView>("restore_purchases"),
+};
+
 export const freeUp = {
   /** What the filter finds, favourites included, newest first. */
   findings: (filter: T.PhotoFilter) => invoke<T.PhotoAsset[]>("free_up_findings", { filter }),
