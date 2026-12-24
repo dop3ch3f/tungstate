@@ -43,7 +43,7 @@ dropped; its column above is where to pick it up.
 3. **L3, store kit: part done.** Listing copy, form answers and
    `PUBLISHING.md` are in `crates/tungstate-gui/store/`. The privacy and
    support pages are live at `ifeanyiibekie.com/tungstate/`. The icon,
-   feature graphic and screenshots come from `store/art/make.mjs`. Left: the
+   feature graphic and screenshots come from `store/build.mjs`. Left: the
    permission video.
 4. **Closed test** on Play, on real phones and more than one brand of NAS.
 5. **Launch.**

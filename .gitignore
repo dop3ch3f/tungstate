@@ -7,6 +7,9 @@
 node_modules/
 crates/tungstate-gui/ui/dist/
 
+# Store text split into files to paste, from store/print-copy.mjs
+crates/tungstate-gui/store/build/
+
 # Local state that must never be committed
 *.db
 *.db-wal
