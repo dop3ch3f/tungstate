@@ -1,0 +1,58 @@
+# Launching on the App Store and Google Play
+
+Audited 2026-12-24 at alpha.23. Modelled on Debt Manager's store kit
+(`debtor_tracker/store`): copy with checked character limits, paste-ready
+fields, rendered screenshots, and one guide to follow top to bottom.
+
+## Where each app stands
+
+**Android: the features are done.** Files, Free up, Duplicates, Organise and
+Connections have been used on the S24. What is left is the shop side.
+
+**iPhone: not yet an app worth selling.** The photo library is a stub that
+answers "not read on iPhone yet", so Free up does nothing, and Duplicates and
+Organise are hidden because an iPhone app cannot walk the phone's folders. No
+build has run on a real iPhone.
+
+## Blockers
+
+| | Android | iPhone |
+|---|---|---|
+| Paywall | written, uncommitted; no unlock sheet on screen | same, and the iPhone half has never been built |
+| Version | every build says code 1, name 1.0; Play refuses a second upload | fixed at 1.0.0 |
+| Signing | test key only; needs an upload key and a backup of it | needs a distribution profile (Xcode makes it) |
+| Settings | says it is an Android TV app; remove | no reason given for local network or photos; the app would be refused the NAS, or crash on photos |
+| Forms | All files access, foreground transfers, photo access and Data safety, with a video of each | App Privacy, a privacy manifest, encryption questions |
+| Both | privacy policy and support pages, listing copy, screenshots, feature graphic | |
+
+All files access is the main risk on Google Play. It is allowed for file
+managers, so the listing has to lead with managing files.
+
+Already fine: Android target version 36, 16 KB pages, no cleartext web
+traffic from the page, Restore purchases in the paywall code.
+
+## Slices
+
+1. **L1, Android ready to upload.** Versions from one number, upload key,
+   TV entry removed, release app bundle.
+2. **L2, the unlock sheet.** Built from the approved mockup, then the paywall
+   work is committed. Trial and purchase tried with real test accounts.
+3. **L3, store kit.** Listing copy, screenshots, privacy and support pages,
+   answers for every form, `PUBLISHING.md`.
+4. **Android closed test**, on real phones and more than one brand of NAS.
+5. **L4, iPhone Free up.** Read the library, send, check, then clear through
+   Apple's own prompt. Local network and photo permissions.
+6. **L5, iPhone on a real phone**, then TestFlight.
+7. **Launch both together.**
+
+## Only the owner can do
+
+- Make the app records in App Store Connect and Play Console.
+- Make the products: `tungstate.lifetime` on both, and a free "1-day Trial"
+  item on the App Store. Apple asks for that style of name.
+- Make a RevenueCat project for tungstate, separate from Debt Manager's. Its
+  entitlement identifier must be exactly `pro`; Debt Manager's first buyer
+  stayed locked out over that.
+- Check whether the Play account needs a 12-person, 14-day closed test, which
+  Google asks of personal accounts opened after November 2023.
+- Press submit.
