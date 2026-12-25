@@ -299,7 +299,8 @@ function answer(cmd: string, a: Record<string, unknown>): unknown {
     }
     case "connection_shares": return ["Backup", "homes", "Media", "Photos"];
     case "fetch_copy": return "/data/cache/opened/x/file";
-    case "plugin:photos|insets": throw new Error("not a phone");
+    // The store's pictures have no status bar to keep clear of (all zeros reads as "not known").
+    case "plugin:photos|insets": if (shop) return { top: 4, bottom: 1 }; throw new Error("not a phone");
     // Duplicates: two groups in the camera folder.
     case "past_cleanups": case "past_tidies": case "recent_scans": return [];
     case "duplicate_action": return null;

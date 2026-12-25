@@ -149,7 +149,7 @@ try {
   // One at a time: Chrome slows pages that are not in front, and the Moving
   // list then stops following its file.
   for (const shot of shots) {
-    const screen = await shoot({ url: `${APP}/phone.html?shop&tall=720&${encodeURI(shot.query)}`, width: 390, height: 720, scale: 2, wait: shot.wait, tap: shot.tap });
+    const screen = await shoot({ url: `${APP}/phone.html?shop&android&tall=720&${encodeURI(shot.query)}`, width: 390, height: 720, scale: 2, wait: shot.wait, tap: shot.tap });
     save(`phone/${shot.name}`, await shoot({ html: frame(shot, screen), width: 1080, height: 1920, scale: 1 }));
   }
 } finally {
