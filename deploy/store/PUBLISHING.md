@@ -58,6 +58,10 @@ RevenueCat also needs a Google service account (a JSON file, which is a
 secret: never commit or send it). Its guide:
 <https://www.revenuecat.com/docs/service-credentials/creating-play-service-credentials>.
 Google can take 36 hours to accept it, so do it early.
+Made on 2026-12-25 in its own Google Cloud project, `tungstate-play-336ab8`.
+The file is kept outside the repo. In Play Console its email needs access to
+Tungstate with these account permissions: view app information, view financial
+data, manage orders and subscriptions, manage store presence.
 
 ### Google Play, after the first upload
 
