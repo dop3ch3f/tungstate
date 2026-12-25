@@ -7,6 +7,7 @@
 //! docker run -d --name tungstate-samba -p 445:445 \
 //!   -e NETBIOS_DISABLE=1 -e AVAHI_DISABLE=1 -e WSDD2_DISABLE=1 \
 //!   -e ACCOUNT_tungstate=s3cret -e UID_tungstate=1000 \
+//!   -e SAMBA_GLOBAL_CONFIG_smb2_SPACE_max_SPACE_credits=256 \
 //!   -e 'SAMBA_VOLUME_CONFIG_media=[media]; path=/shares/media; valid users = tungstate; guest ok = no; read only = no' \
 //!   ghcr.io/servercontainers/samba:smbd-only-latest
 //! docker exec tungstate-samba sh -c 'mkdir -p /shares/media && chown 1000 /shares/media'
@@ -311,4 +312,47 @@ fn listing_shares_with_a_wrong_password_says_so() {
         tungstate_backend_smb::list_shares(&wrong, "nas"),
         Err(BackendError::Auth { .. })
     ));
+}
+
+/// A server that needs a moment answers "still working" first, and hands back
+/// the request's credits on that answer. smb-rs before 0.12.3 dropped them, so
+/// a long move to a slow disk ran out and waited for ever, with no timeout.
+///
+/// The server above gives out 256 credits rather than Samba's 8192, so losing
+/// them shows within half a gigabyte. It takes a slow disk to go wrong: on a
+/// Mac, bind-mounting the share from the host is slow enough.
+#[test]
+fn a_server_that_is_slow_to_answer_never_runs_the_connection_dry() {
+    let (done, finished) = std::sync::mpsc::channel();
+    // On a thread of its own, because the fault being guarded against is a
+    // wait that never ends.
+    std::thread::spawn(move || {
+        let (backend, _) = own("slow-answers");
+        let block = vec![7_u8; 1024 * 1024];
+        std::thread::scope(|scope| {
+            for n in 0..4 {
+                let (backend, block) = (&backend, &block);
+                scope.spawn(move || {
+                    let name = format!("{n}.bin");
+                    let mut sink = backend.create_write(Path::new(&name)).expect("create");
+                    for _ in 0..128 {
+                        sink.write_all(block).expect("write");
+                    }
+                    sink.finish().expect("finish");
+                    // A megabyte at a time, as the engine reads a file back.
+                    let mut from = backend.open_read(Path::new(&name)).expect("open");
+                    let mut buf = vec![0_u8; block.len()];
+                    let mut read = 0;
+                    while let got @ 1.. = from.read(&mut buf).expect("read") {
+                        read += got;
+                    }
+                    assert_eq!(read, 128 * block.len());
+                });
+            }
+        });
+        let _ = done.send(());
+    });
+    finished
+        .recv_timeout(Duration::from_secs(180))
+        .expect("every file is written, and none waits for ever");
 }

@@ -275,6 +275,7 @@ jobs:
           docker run -d --name tungstate-samba -p 445:445 \
             -e NETBIOS_DISABLE=1 -e AVAHI_DISABLE=1 -e WSDD2_DISABLE=1 \
             -e ACCOUNT_tungstate=s3cret -e UID_tungstate=1000 \
+            -e SAMBA_GLOBAL_CONFIG_smb2_SPACE_max_SPACE_credits=256 \
             -e 'SAMBA_VOLUME_CONFIG_media=[media]; path=/shares/media; valid users = tungstate; guest ok = no; read only = no' \
             ghcr.io/servercontainers/samba:smbd-only-latest
 

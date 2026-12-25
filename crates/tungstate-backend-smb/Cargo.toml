@@ -18,7 +18,8 @@ tungstate-backend = { path = "../tungstate-backend" }
 # `multi_threaded` is smb-rs's synchronous client, safe to share between the
 # transfer engine's workers. Kerberos and QUIC are left out: a home NAS signs
 # in with a user and a password over TCP.
-smb = { version = "0.12.1", default-features = false, features = ["multi_threaded", "sign", "encrypt", "compress", "netbios-transport"] }
+# At least 0.12.3: before it, a slow server left a move waiting for ever.
+smb = { version = "0.12.3", default-features = false, features = ["multi_threaded", "sign", "encrypt", "compress", "netbios-transport"] }
 thiserror = { workspace = true }
 tracing = { workspace = true }
 
