@@ -126,11 +126,10 @@ sharing. Yes to digital purchases.
 
 ### Photo and video permissions
 
-- Core use: file management and moving photos off the phone.
-- Why: "Free up lists the person's photos and videos by age, copies the ones
-  they choose to their own server, checks each copy, then asks Android to
-  remove the originals. It needs the whole library, over and over, so a photo
-  picker does not fit."
+Each box takes 250 characters.
+
+- Read media images: "Tungstate is a file manager. Free up lists all photos by age, copies the ones the user picks to their own NAS, checks each copy, then asks Android to remove the originals. The picker only returns photos picked by hand and can't remove originals."
+- Read media video: "Tungstate is a file manager. Free up lists all videos by age, copies the ones the user picks to their own NAS, checks each copy, then asks Android to remove the originals. The picker only returns videos picked by hand and can't remove originals."
 - Video: Free up, from the list to the removal prompt.
 
 ### Foreground service: data sync
