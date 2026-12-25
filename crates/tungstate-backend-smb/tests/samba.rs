@@ -15,6 +15,7 @@
 #![cfg(feature = "samba-integration")]
 
 use std::io::{Read, Write};
+use std::net::{TcpListener, TcpStream};
 use std::path::Path;
 use std::time::{Duration, SystemTime};
 
@@ -355,4 +356,62 @@ fn a_server_that_is_slow_to_answer_never_runs_the_connection_dry() {
     finished
         .recv_timeout(Duration::from_secs(180))
         .expect("every file is written, and none waits for ever");
+}
+
+/// A relay to the server that stops for a moment in the middle of every large
+/// reply, as Wi-Fi does. Returns the port it listens on.
+fn stuttering_relay() -> u16 {
+    fn forward(mut from: TcpStream, mut to: TcpStream, stutter: bool) -> std::io::Result<()> {
+        loop {
+            // Four bytes of length, then that many of message.
+            let mut head = [0_u8; 4];
+            from.read_exact(&mut head)?;
+            let len = u32::from_be_bytes([0, head[1], head[2], head[3]]) as usize;
+            let mut message = vec![0_u8; len];
+            from.read_exact(&mut message)?;
+            to.write_all(&head)?;
+            let (first, rest) = message.split_at(len / 2);
+            to.write_all(first)?;
+            if stutter && len > 512 * 1024 {
+                std::thread::sleep(Duration::from_millis(250));
+            }
+            to.write_all(rest)?;
+        }
+    }
+    let server = settings("");
+    let server = (server.host, server.port.unwrap_or(445));
+    let listener = TcpListener::bind("127.0.0.1:0").expect("a free port");
+    let port = listener.local_addr().expect("bound").port();
+    std::thread::spawn(move || {
+        for client in listener.incoming().flatten() {
+            let server = TcpStream::connect((server.0.as_str(), server.1)).expect("server");
+            let (up, down) = (client.try_clone().unwrap(), server.try_clone().unwrap());
+            std::thread::spawn(move || forward(up, down, false));
+            std::thread::spawn(move || forward(server, client, true));
+        }
+    });
+    port
+}
+
+/// smb-rs up to 0.13 gave up on a reply that paused for over 100 ms part way
+/// and forgot the part it had. The connection was then out of step, and every
+/// reply after it was lost.
+#[test]
+fn a_reply_that_pauses_half_way_is_still_read_whole() {
+    let (direct, root) = own("stutter");
+    let big: Vec<u8> = (0..8 * 1024 * 1024_u32).map(|n| (n % 251) as u8).collect();
+    put(&direct, "big.bin", &big);
+
+    let through = Settings {
+        host: "127.0.0.1".into(),
+        port: Some(stuttering_relay()),
+        ..settings(&root)
+    };
+    let backend = SmbBackend::connect(&through, Path::new(""), "nas").expect("through the relay");
+    let mut from = backend.open_read(Path::new("big.bin")).expect("open");
+    let mut got = vec![0_u8; big.len()];
+    for part in got.chunks_mut(1024 * 1024) {
+        from.read_exact(part).expect("every reply arrives");
+    }
+    assert!(got == big, "the bytes are the ones that were sent");
 }

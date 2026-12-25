@@ -7022,8 +7022,6 @@ dependencies = [
 [[package]]
 name = "smb-transport"
 version = "0.12.3"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "4d8c4fcb576298b46d8f4730155cc95d31b282366dfc930dd3172582cb3ef08c"
 dependencies = [
  "binrw",
  "log",

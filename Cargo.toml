@@ -1,6 +1,7 @@
 [workspace]
 resolver = "3"
 members = ["crates/*"]
+exclude = ["vendor"]
 
 [workspace.package]
 version = "0.1.0-alpha.24"
@@ -86,3 +87,7 @@ unsafe_code = "forbid"
 [workspace.lints.clippy]
 all = { level = "warn", priority = -1 }
 pedantic = { level = "warn", priority = -1 }
+
+# One fix to smb-rs that no release has yet; vendor/README.md says when to drop it.
+[patch.crates-io]
+smb-transport = { path = "vendor/smb-transport" }
