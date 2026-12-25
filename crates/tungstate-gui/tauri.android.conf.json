@@ -5,7 +5,7 @@
   "bundle": {
     "createUpdaterArtifacts": false,
     "android": {
-      "versionCode": 2
+      "versionCode": 3
     }
   }
 }
