@@ -8,8 +8,10 @@
 #   (goog_…). Without one the app sells nothing and locks nothing.
 # Usage: deploy/store/build-android.sh OUTDIR
 set -eu
-cd "$(dirname "$0")/../../crates/tungstate-gui"
 out=${1:?where to put the bundle}
+mkdir -p "$out"
+out=$(cd "$out" && pwd)
+cd "$(dirname "$0")/../../crates/tungstate-gui"
 fingerprint="ED:A0:47:29:79:C7:06:17:CD:33:FB:D0:19:E6:08:FB:DF:2B:7A:15:1B:57:6D:37:19:ED:45:EB:FA:5B:A5:F5"
 die() { echo "stopped: $1" >&2; exit 1; }
 
@@ -32,6 +34,5 @@ aab=gen/android/app/build/outputs/bundle/universalRelease/app-universal-release.
 built=$(sed -n 's/tauri.android.versionCode=//p' gen/android/app/tauri.properties)
 [ "$built" = "$code" ] || die "built version code $built, expected $code"
 
-mkdir -p "$out"
 cp "$aab" "$out/tungstate-$name-$code.aab"
 echo "ready: $out/tungstate-$name-$code.aab"
