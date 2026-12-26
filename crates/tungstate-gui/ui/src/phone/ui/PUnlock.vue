@@ -29,12 +29,12 @@ const INK = { color: "var(--panel)" };
     <PTrouble v-if="u.trouble.value" class="flush" :error="u.trouble.value.says" :detail="u.trouble.value.detail ?? undefined" />
     <p v-if="u.note.value" class="note" role="status">{{ u.note.value }}</p>
     <template v-if="fresh">
-      <PButton tint="var(--edge)" :style="INK" :busy="!!u.busy.value" @press="u.startTrial()">Start free day and {{ tool.then }}</PButton>
+      <PButton tint="var(--text)" :style="INK" :busy="!!u.busy.value" @press="u.startTrial()">Start free day and {{ tool.then }}</PButton>
       <PButton quiet :busy="!!u.busy.value" @press="u.buy()">Buy now{{ price }}</PButton>
       <p class="small">{{ ends }} Nothing is charged when it ends. One payment through {{ u.store() }}, no subscription.</p>
     </template>
     <template v-else>
-      <PButton tint="var(--edge)" :style="INK" :busy="!!u.busy.value" @press="u.buy()">Buy Tungstate{{ price }}</PButton>
+      <PButton tint="var(--text)" :style="INK" :busy="!!u.busy.value" @press="u.buy()">Buy Tungstate{{ price }}</PButton>
       <p class="small">One payment through {{ u.store() }}, no subscription.</p>
     </template>
     <div class="ends">
