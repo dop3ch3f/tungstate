@@ -3,9 +3,14 @@
 
 import { ref } from "vue";
 
-export type Tab = "files" | "free" | "dupes" | "organise" | "connections";
+/** "connections" is a page inside Settings, not a tab of its own: the tab
+ *  bar shows Settings as current while it is open, and back returns there. */
+export type Tab = "files" | "free" | "dupes" | "organise" | "settings" | "connections";
 
 const tab = ref<Tab>("files");
+
+/** The tab bar entry that is current for a page. */
+export const tabOf = (page: Tab): Tab => (page === "connections" ? "settings" : page);
 
 export function usePhoneNav() {
   return { tab, go: (to: Tab) => (tab.value = to) };

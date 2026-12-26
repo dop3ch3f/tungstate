@@ -42,10 +42,7 @@ onMounted(() => {
 
 const unlock = useUnlock();
 const menu = ref(false);
-function openMenu() {
-  unlock.clear();
-  menu.value = true;
-}
+const openMenu = () => (menu.value = true);
 // "17 h left" counts down while the screen stays open.
 let clock: ReturnType<typeof setInterval> | undefined;
 onMounted(() => {
@@ -176,23 +173,8 @@ function within(path: string): string {
     <ClipBar :folder="null" />
     <PSheet v-if="menu" title="Files" @close="menu = false">
       <div class="options">
-        <button class="option" :aria-pressed="w.hidden.value" @click="w.setHidden(!w.hidden.value); menu = false">Show hidden files<span v-if="w.hidden.value" aria-hidden="true">✓</span></button>
         <button class="option" @click="refresh">Refresh</button>
       </div>
-      <template v-if="unlock.sold.value">
-        <PTrouble v-if="unlock.trouble.value" class="flush" :error="unlock.trouble.value.says" :detail="unlock.trouble.value.detail ?? undefined" />
-        <p v-if="unlock.note.value" class="note" role="status">{{ unlock.note.value }}</p>
-        <div class="options">
-          <div v-if="unlock.state.value === 'owned'" class="option">Tungstate<span>Bought</span></div>
-          <template v-else>
-            <button class="option buy" :disabled="!!unlock.busy.value" @click="unlock.buy()">
-              <span class="two"><b>Buy Tungstate</b><small>{{ standingLine(unlock.view.value!, unlock.now.value) }}</small></span>
-              <span>{{ unlock.view.value!.price }}</span>
-            </button>
-            <button class="option" :disabled="!!unlock.busy.value" @click="unlock.restore()">Restore a purchase</button>
-          </template>
-        </div>
-      </template>
     </PSheet>
   </section>
 </template>
@@ -210,12 +192,6 @@ h2 { margin: 16px 0 8px; font-size: 15px; font-weight: 800; }
 .option { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 52px; padding: 0 16px; font: inherit; font-size: 16px; font-weight: 700; text-align: left; color: var(--text); background: none; border: 0; border-top: 2px solid var(--edge); }
 .option:first-child { border-top: 0; }
 button.option:active { background: var(--surface-hover); }
-.option:disabled { opacity: 0.55; }
-.buy { min-height: 70px; }
-.two { display: flex; flex-direction: column; gap: 2px; }
-.two small { font-size: 15px; font-weight: 500; }
-.flush { margin: 0; }
-.note { margin: 0; font-size: 15px; font-weight: 700; line-height: 1.4; }
 .quiet { font-size: 14px; color: var(--text-quiet); }
 .card { display: flex; flex-direction: column; gap: 12px; margin-bottom: 14px; padding: 18px; background: var(--panel); border: 2px solid var(--edge); border-radius: 8px; }
 .card b { font-size: 19px; }

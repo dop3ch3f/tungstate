@@ -75,6 +75,11 @@ class PathsArgs {
 }
 
 @InvokeArg
+class PageArgs {
+  lateinit var url: String
+}
+
+@InvokeArg
 class AwakeArgs {
   var on: Boolean = false
 }
@@ -559,6 +564,21 @@ class PhotosPlugin(private val activity: Activity) : Plugin(activity) {
       invoke.reject("no app on this phone opens this kind of file")
     } catch (e: Exception) {
       invoke.reject(e.message ?: "could not open it")
+    }
+  }
+
+  /** Opens a web page in the phone's browser: Settings' privacy and help links. */
+  @Command
+  fun visit(invoke: Invoke) {
+    val args = invoke.parseArgs(PageArgs::class.java)
+    val uri = Uri.parse(args.url)
+    // Only our own https pages are ever passed; anything else is refused rather than handed to an app.
+    if (uri.scheme != "https") return invoke.reject("only https pages open")
+    try {
+      activity.startActivity(Intent(Intent.ACTION_VIEW, uri))
+      invoke.resolve()
+    } catch (e: android.content.ActivityNotFoundException) {
+      invoke.reject("no browser on this phone")
     }
   }
 

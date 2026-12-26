@@ -427,10 +427,22 @@
           "markdownDescription": "Denies the summary command without any pre-configured scope."
         },
         {
-          "description": "Read what is in the photo library and on shared storage, and ask for access to both.\n#### This default permission set includes:\n\n- `allow-access`\n- `allow-ask`\n- `allow-summary`\n- `allow-files-access`\n- `allow-ask-files`\n- `allow-categories`\n- `allow-category-files`\n- `allow-share`\n- `allow-open`\n- `allow-insets`\n- `allow-media-info`",
+          "description": "Enables the visit command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-visit",
+          "markdownDescription": "Enables the visit command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the visit command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-visit",
+          "markdownDescription": "Denies the visit command without any pre-configured scope."
+        },
+        {
+          "description": "Read what is in the photo library and on shared storage, and ask for access to both.\n#### This default permission set includes:\n\n- `allow-access`\n- `allow-ask`\n- `allow-summary`\n- `allow-files-access`\n- `allow-ask-files`\n- `allow-categories`\n- `allow-category-files`\n- `allow-share`\n- `allow-open`\n- `allow-visit`\n- `allow-insets`\n- `allow-media-info`",
           "type": "string",
           "const": "default",
-          "markdownDescription": "Read what is in the photo library and on shared storage, and ask for access to both.\n#### This default permission set includes:\n\n- `allow-access`\n- `allow-ask`\n- `allow-summary`\n- `allow-files-access`\n- `allow-ask-files`\n- `allow-categories`\n- `allow-category-files`\n- `allow-share`\n- `allow-open`\n- `allow-insets`\n- `allow-media-info`"
+          "markdownDescription": "Read what is in the photo library and on shared storage, and ask for access to both.\n#### This default permission set includes:\n\n- `allow-access`\n- `allow-ask`\n- `allow-summary`\n- `allow-files-access`\n- `allow-ask-files`\n- `allow-categories`\n- `allow-category-files`\n- `allow-share`\n- `allow-open`\n- `allow-visit`\n- `allow-insets`\n- `allow-media-info`"
         }
       ]
     }

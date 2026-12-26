@@ -2283,10 +2283,10 @@
           "markdownDescription": "Denies the save command without any pre-configured scope."
         },
         {
-          "description": "Read what is in the photo library and on shared storage, and ask for access to both.\n#### This default permission set includes:\n\n- `allow-access`\n- `allow-ask`\n- `allow-summary`\n- `allow-files-access`\n- `allow-ask-files`\n- `allow-categories`\n- `allow-category-files`\n- `allow-share`\n- `allow-open`\n- `allow-insets`\n- `allow-media-info`",
+          "description": "Read what is in the photo library and on shared storage, and ask for access to both.\n#### This default permission set includes:\n\n- `allow-access`\n- `allow-ask`\n- `allow-summary`\n- `allow-files-access`\n- `allow-ask-files`\n- `allow-categories`\n- `allow-category-files`\n- `allow-share`\n- `allow-open`\n- `allow-visit`\n- `allow-insets`\n- `allow-media-info`",
           "type": "string",
           "const": "photos:default",
-          "markdownDescription": "Read what is in the photo library and on shared storage, and ask for access to both.\n#### This default permission set includes:\n\n- `allow-access`\n- `allow-ask`\n- `allow-summary`\n- `allow-files-access`\n- `allow-ask-files`\n- `allow-categories`\n- `allow-category-files`\n- `allow-share`\n- `allow-open`\n- `allow-insets`\n- `allow-media-info`"
+          "markdownDescription": "Read what is in the photo library and on shared storage, and ask for access to both.\n#### This default permission set includes:\n\n- `allow-access`\n- `allow-ask`\n- `allow-summary`\n- `allow-files-access`\n- `allow-ask-files`\n- `allow-categories`\n- `allow-category-files`\n- `allow-share`\n- `allow-open`\n- `allow-visit`\n- `allow-insets`\n- `allow-media-info`"
         },
         {
           "description": "Enables the access command without any pre-configured scope.",
@@ -2355,6 +2355,12 @@
           "markdownDescription": "Enables the summary command without any pre-configured scope."
         },
         {
+          "description": "Enables the visit command without any pre-configured scope.",
+          "type": "string",
+          "const": "photos:allow-visit",
+          "markdownDescription": "Enables the visit command without any pre-configured scope."
+        },
+        {
           "description": "Denies the access command without any pre-configured scope.",
           "type": "string",
           "const": "photos:deny-access",
@@ -2419,6 +2425,12 @@
           "type": "string",
           "const": "photos:deny-summary",
           "markdownDescription": "Denies the summary command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the visit command without any pre-configured scope.",
+          "type": "string",
+          "const": "photos:deny-visit",
+          "markdownDescription": "Denies the visit command without any pre-configured scope."
         },
         {
           "description": "This permission set configures which\nprocess features are by default exposed.\n\n#### Granted Permissions\n\nThis enables to quit via `allow-exit` and restart via `allow-restart`\nthe application.\n\n#### This default permission set includes:\n\n- `allow-exit`\n- `allow-restart`",

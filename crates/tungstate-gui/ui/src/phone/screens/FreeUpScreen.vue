@@ -5,13 +5,14 @@
      run, which takes over the screen (FreeingScreen). -->
 <script setup lang="ts">
 import { computed, onMounted, ref } from "vue";
-import type { CheckLevel, PhotoAsset, PhotoFilter } from "../../engine/types";
+import type { PhotoAsset, PhotoFilter } from "../../engine/types";
 import { bytes, plural, when } from "../../lib/format";
 import Pixels from "../../ui/Pixels.vue";
 import { useConnections } from "../../state/useConnections";
 import { usePhoneNav } from "../nav";
 import FilesHome from "../files/FilesHome.vue";
 import FileWindow from "../files/FileWindow.vue";
+import { CHECKS } from "../lib/checks";
 import { yearState } from "../lib/findings";
 import { connectionOf } from "../lib/paths";
 import { useClipboard } from "../state/useClipboard";
@@ -52,12 +53,6 @@ const ageLabel = computed(() => {
 });
 const kindLabel = computed(() => (lib.filter.value.kind === "all" ? "Photos and videos" : KINDS.find((k) => k.id === lib.filter.value.kind)!.label));
 const pick = (next: Partial<PhotoFilter>) => void lib.setFilter({ ...lib.filter.value, ...next });
-
-// Each level says what it costs, so the choice is an informed one.
-const CHECKS: { id: CheckLevel; label: string; says: string }[] = [
-  { id: "readback", label: "Read back", says: "Reads each copy back from the connection. Slower, and the only check that proves the bytes there are right." },
-  { id: "size", label: "Size only", says: "Only compares sizes. Faster, but a copy damaged on the way would not be caught." },
-];
 
 /** Thousands of rows would choke a phone's web view, so each year shows its
  *  first rows until asked for the rest. Ticking a year still covers it all. */

@@ -13,6 +13,7 @@ Read what is in the photo library and on shared storage, and ask for access to b
 - `allow-category-files`
 - `allow-share`
 - `allow-open`
+- `allow-visit`
 - `allow-insets`
 - `allow-media-info`
 
@@ -307,6 +308,32 @@ Enables the summary command without any pre-configured scope.
 <td>
 
 Denies the summary command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`photos:allow-visit`
+
+</td>
+<td>
+
+Enables the visit command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`photos:deny-visit`
+
+</td>
+<td>
+
+Denies the visit command without any pre-configured scope.
 
 </td>
 </tr>

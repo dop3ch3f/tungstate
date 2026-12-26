@@ -12,6 +12,7 @@ import { usePhoneNav, type Tab } from "./nav";
 import TabBar from "./TabBar.vue";
 import FilesScreen from "./screens/FilesScreen.vue";
 import ConnectionsScreen from "./screens/ConnectionsScreen.vue";
+import SettingsScreen from "./screens/SettingsScreen.vue";
 import DupesScreen from "./screens/DupesScreen.vue";
 import OrganiseScreen from "./screens/OrganiseScreen.vue";
 import FreeUpScreen from "./screens/FreeUpScreen.vue";
@@ -46,6 +47,7 @@ const SCREENS: Record<Tab, Component> = {
   free: FreeUpScreen,
   dupes: DupesScreen,
   organise: OrganiseScreen,
+  settings: SettingsScreen,
   connections: ConnectionsScreen,
 };
 const shown = computed(() => SCREENS[nav.tab.value]);
@@ -70,11 +72,13 @@ async function readInsets() {
 }
 
 // Android's back button: whatever is on screen steps back first (lib/back);
-// at the bottom of it all another tab goes to Files, and Files home leaves
-// the app on a second press, so one stray swipe never closes it.
+// at the bottom of it all Connections goes back to Settings, another tab goes
+// to Files, and Files home leaves the app on a second press, so one stray
+// swipe never closes it.
 const leaving = ref(false);
 let leaveTimer: ReturnType<typeof setTimeout> | undefined;
 const removeBase = addStep(() => {
+  if (nav.tab.value === "connections") return nav.go("settings"), true;
   if (nav.tab.value !== "files") return nav.go("files"), true;
   return false;
 });

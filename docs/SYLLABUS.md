@@ -72,6 +72,20 @@ The "Teaches" column below is adjusted for a Rust newcomer: ownership and borrow
 | M4 | Beta and support: opt-in crash reports, a "send diagnostics" button that scrubs paths and secrets, 10 to 20 testers on Synology, QNAP, Unraid, TrueNAS and Windows shares | **a week of real NAS use with no lost file** | |
 | M5 | Shop front and launch: $39 once with a year of updates, Paddle or Lemon Squeezy handling tax, a small free cloud function that signs and sends each key, site and docs on free static hosting, a page on how files are kept safe, privacy policy, terms, refunds, a trademark check on the name | **someone who has never heard of it can buy it** | a webhook that must not issue a key twice |
 | M6 | More stores, after launch: Setapp on the Mac, Flathub and the Snap Store on Linux, each with the built-in updater off | **found and installed from a store** | build flags for store builds |
+| F1a | **After the Android launch (decided 2026-12-26), phone first, desktop catches up in one batch.** A Settings tab replaces Connections; Connections, look, Free up, files and purchase rows live in it | **change any default from one place** | |
+| F1b | Theme picker on the phone: Look (Clean, Retro, Paper & graphite) × Light / Dark / Match the system | **pick a look, it sticks across launches** | |
+| F1c | Clean, light and dark: glass panels and a colour wash per section, the new default | **a fresh install opens in Clean** | |
+| F1d | Logo: the WO tile redrawn, with an Android monochrome layer | **the launcher shows the new mark** | |
+| F2a | One-word find: a name index in the journal (FTS5) and a search bar on Files home | **type a word, see every match on the phone** | |
+| F2b | Four more categories: Screenshots, Chat apps, Large files, Archives & installers | | |
+| F2c | Storage map: a tappable treemap of the phone, duplicates marked | **see what fills the phone at a glance** | |
+| F2d | Old chat files: a Free up mode by age and chat-app folder, sent media pre-marked | **clear six-month-old WhatsApp media** | |
+| F3a | Gate: ONNX Runtime (`ort`) and `ocrs` build and run on Android arm64 at an acceptable size and speed; if not, stop and re-plan | | |
+| F3b | The index job: on-device, pausable, incremental, survives screen-off when started by hand, never scheduled | **pause, kill, reopen: only new files are indexed** | |
+| F3c | Text in photos and documents joins search | **find a screenshot by a word in it** | |
+| F3d | Search by what a photo shows, through a downloaded image-text model | **"dog on a beach" finds it** | |
+| F3e | Smart groups to browse, and an Organise rule "by what's in it" | | |
+| F4a–d | Tools: photo, PDF, scan to PDF, video; originals kept unless the run is told to replace them after a check | **shrink a video and keep or replace the original** | |
 
 **DECIDED (NAS is reached via Finder mount and via FTP):** the first drain (slice 3) targets the Finder-mounted volume through the local backend with network-mount detection. Slice **4b** then widens the seam — a link end becomes a connection plus a path inside it — and **4c** adds FTP itself, with `Capabilities` flags for FTP (no native checksum, non-atomic rename on some servers) and the same drain over `ftp://`. **4e** puts connections in the desktop app. Slice 12 then shrinks to WebDAV and S3, since FTP landed in 4c and SFTP is hand-rolled (DESIGN.md §6). FTP has no server-side checksum, so `readback` is the recommended (not default) verify level for FTP links, and the CLI says so when such a link is created.
 

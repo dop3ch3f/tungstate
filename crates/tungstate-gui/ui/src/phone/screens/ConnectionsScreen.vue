@@ -1,4 +1,4 @@
-<!-- The Connections tab: every place Tungstate can reach (a NAS share, FTP,
+<!-- Connections, a page in Settings: every place Tungstate can reach (a NAS share, FTP,
      SFTP, WebDAV, S3), added and removed here and used by the other tabs.
      Tap one to open it in a Files tab of its own; "⋯" checks or removes it,
      and for FTP chooses its folder or adds another folder on the same server. Below,
@@ -211,7 +211,7 @@ async function added(name: string) {
     </template>
   </PScreen>
 
-  <PScreen v-else title="Connections" :tile="{ art: 'connections', tint: 'var(--tint-connections)', light: true }">
+  <PScreen v-else title="Connections" back="Settings" :tile="{ art: 'connections', tint: 'var(--tint-connections)', light: true }" @back="nav.go('settings')">
     <template #corner>
       <button class="iconbtn" aria-label="Add a connection" @click="addByHand">+</button>
     </template>

@@ -1,23 +1,24 @@
-<!-- Five tabs, Files first (docs/mobile/approved-files/). Each mark sits on
-     its section's colour square, as the desktop's sidebar draws them. The
-     current one is raised, bold and outlined with the hard shadow, the
-     desktop's rule for the chosen item. The frame around it adds the
-     home-bar inset below. -->
+<!-- Five tabs, Files first (docs/mobile/approved-files/), Settings last with
+     Connections inside it. Each mark sits on its section's colour square, as
+     the desktop's sidebar draws them. The current one is raised, bold and
+     outlined with the hard shadow, the desktop's rule for the chosen item.
+     The frame around it adds the home-bar inset below. -->
 <script setup lang="ts">
 import type { Art } from "../lib/pixels";
 import PTile from "./ui/PTile.vue";
-import { usePhoneNav, type Tab } from "./nav";
+import { tabOf, usePhoneNav, type Tab } from "./nav";
 import { isAndroid } from "./platform";
 
 const nav = usePhoneNav();
 
-// The desktop's section colours: home for Files, moving files for Free up.
+// The desktop's section colours: home for Files, moving files for Free up,
+// and the desktop's Settings ink.
 const ALL: { id: Tab; art: Art; label: string; tint: string; light: boolean }[] = [
   { id: "files", art: "folder", label: "Files", tint: "var(--tint-home)", light: false },
   { id: "free", art: "drain", label: "Free up", tint: "var(--tint-drain)", light: true },
   { id: "dupes", art: "dupes", label: "Duplicates", tint: "var(--tint-dupes)", light: true },
   { id: "organise", art: "organise", label: "Organise", tint: "var(--tint-folder)", light: true },
-  { id: "connections", art: "connections", label: "Connections", tint: "var(--tint-connections)", light: true },
+  { id: "settings", art: "settings", label: "Settings", tint: "var(--tint-history)", light: true },
 ];
 // Duplicates and Organise walk the phone's folders, which an iPhone app
 // cannot see; they show where they work, on Android.
@@ -30,7 +31,7 @@ const TABS = isAndroid() ? ALL : ALL.filter((t) => t.id !== "dupes" && t.id !== 
       v-for="t in TABS"
       :key="t.id"
       class="tab"
-      :aria-current="nav.tab.value === t.id ? 'page' : undefined"
+      :aria-current="tabOf(nav.tab.value) === t.id ? 'page' : undefined"
       @click="nav.go(t.id)"
     >
       <PTile :art="t.art" :tint="t.tint" :light="t.light" :size="30" />

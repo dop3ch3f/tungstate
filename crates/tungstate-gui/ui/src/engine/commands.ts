@@ -211,6 +211,8 @@ export const phone = {
   share: (paths: string[]) => invoke<void>("plugin:photos|share", { paths }),
   /** Opens a file on this phone in the app that handles its kind. */
   open: (path: string) => invoke<void>("plugin:photos|open", { path }),
+  /** Opens an https page in the phone's browser. */
+  visit: (url: string) => invoke<void>("plugin:photos|visit", { url }),
   /** How much of the screen the status and navigation bars cover. */
   insets: () => invoke<T.Insets>("plugin:photos|insets"),
   /** Size, length and codecs of a photo, video or song on this phone. */

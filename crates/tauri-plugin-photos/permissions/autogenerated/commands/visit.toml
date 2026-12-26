@@ -1,0 +1,13 @@
+# Automatically generated - DO NOT EDIT!
+
+"$schema" = "../../schemas/schema.json"
+
+[[permission]]
+identifier = "allow-visit"
+description = "Enables the visit command without any pre-configured scope."
+commands.allow = ["visit"]
+
+[[permission]]
+identifier = "deny-visit"
+description = "Denies the visit command without any pre-configured scope."
+commands.deny = ["visit"]
