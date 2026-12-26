@@ -75,6 +75,18 @@ impl<R: Runtime> Photos<R> {
 
     /// # Errors
     /// Always [`Error::NoLibrary`].
+    pub fn names(&self, _args: crate::NamesArgs) -> Result<crate::NamePage> {
+        Err(Error::NoLibrary)
+    }
+
+    /// # Errors
+    /// Always [`Error::NoLibrary`].
+    pub fn name_ids(&self) -> Result<Vec<i64>> {
+        Err(Error::NoLibrary)
+    }
+
+    /// # Errors
+    /// Always [`Error::NoLibrary`].
     pub fn category_files(
         &self,
         _category: Category,

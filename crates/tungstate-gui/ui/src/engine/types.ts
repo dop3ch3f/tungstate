@@ -333,6 +333,22 @@ export interface Entry {
   modified: number | null;
 }
 
+/** How the search index stands. */
+export interface IndexState {
+  /** Names it holds. */
+  files: number;
+  /** Reading the phone's names now. */
+  building: boolean;
+  /** Names read so far in this refresh. */
+  read: number;
+}
+
+/** A search's first matches, and how many there are in all. */
+export interface Matches {
+  total: number;
+  entries: Entry[];
+}
+
 export interface Listing {
   path: string;
   parent: string | null;

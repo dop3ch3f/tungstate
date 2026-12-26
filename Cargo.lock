@@ -8694,6 +8694,7 @@ dependencies = [
  "tungstate-backend-opendal",
  "tungstate-core",
  "tungstate-execute",
+ "tungstate-index",
  "tungstate-journal",
  "tungstate-likeness",
  "tungstate-secret",
@@ -8701,6 +8702,15 @@ dependencies = [
  "tungstate-transfer",
  "tungstate-watch",
  "zip",
+]
+
+[[package]]
+name = "tungstate-index"
+version = "0.1.0-alpha.24"
+dependencies = [
+ "rusqlite",
+ "tempfile",
+ "thiserror 2.0.20",
 ]
 
 [[package]]

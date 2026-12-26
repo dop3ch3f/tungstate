@@ -19,8 +19,8 @@ const shelf = makeShelf<Entry>();
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, ref, shallowRef, watch } from "vue";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
-import { files, phone, transfers } from "../../engine/commands";
-import type { Fetching, StoredFile } from "../../engine/types";
+import { files, phone, search as finder, transfers } from "../../engine/commands";
+import type { Fetching, IndexState, StoredFile } from "../../engine/types";
 import { bytes, plural, when } from "../../lib/format";
 import PIcon from "../ui/PIcon.vue";
 import { useBack } from "../lib/back";
@@ -62,7 +62,13 @@ const fetching = ref<{ path: string; done: number; total: number } | null>(null)
 
 const place = computed(() => w.win.value.place);
 const folder = computed(() => (place.value.kind === "folder" ? place.value.path : null));
-const placeKey = (at: Place) => (at.kind === "folder" ? at.path : at.kind === "category" ? `category:${at.category}` : "home");
+const placeKey = (at: Place) =>
+  at.kind === "folder" ? at.path : at.kind === "category" ? `category:${at.category}` : at.kind === "search" ? `search:${at.query}` : "home";
+const finding = computed(() => (place.value.kind === "search" ? place.value : null));
+/** Every match a search has, past the thousand it lists. */
+const total = ref(0);
+/** The name index, while a search is open: "Reading names…" until it is full. */
+const index = ref<IndexState | null>(null);
 
 const box = ref<HTMLElement | null>(null);
 const scroll = useScroll(box);
@@ -83,6 +89,24 @@ function restoreScroll(at: Place) {
   });
 }
 
+// ── search: the field in the header, and the index behind it ───────────
+const typed = ref("");
+const findBox = ref<HTMLInputElement | null>(null);
+let typing: ReturnType<typeof setTimeout> | undefined;
+function startSearch(query: string) {
+  typed.value = query;
+  if (!query) void nextTick(() => findBox.value?.focus());
+  void finder.refresh().then((s) => (index.value = s), () => {});
+}
+// Every keystroke, composition included (see the name field below), with a
+// moment's pause so a fast typist does not search for each letter.
+function onType(value: string) {
+  typed.value = value;
+  clearTimeout(typing);
+  typing = setTimeout(() => {
+    if (finding.value && finding.value.query !== typed.value) w.go({ kind: "search", query: typed.value });
+  }, 120);
+}
 // Answers can come back out of order when someone taps through folders
 // quickly; only the latest one is drawn.
 let asked = 0;
@@ -130,6 +154,10 @@ async function load(at: Place, again = false) {
         }
       }
       got = whole ?? asEntries(await phone.categoryFiles(at.category));
+    } else if (at.kind === "search") {
+      const found = at.query.trim() ? await finder.find(at.query, w.hidden.value, w.win.value.sort) : { total: 0, entries: [] };
+      total.value = found.total;
+      got = found.entries;
     }
     if (mine === asked) {
       entries.value = got;
@@ -155,10 +183,38 @@ watch(place, (at, was) => {
   if (was && box.value) w.win.value.scrolled.set(placeKey(was), box.value.scrollTop);
   search.value = null;
   said.value = null;
+  if (at.kind === "search" && was?.kind !== "search") startSearch(at.query);
   void load(at);
 }, { immediate: true, deep: true });
 watch(w.hidden, () => void load(place.value));
 const reload = () => load(place.value, true);
+// A search lists a thousand, chosen in the window's order: another order
+// can choose others.
+watch(() => w.win.value.sort, () => {
+  if (finding.value && total.value > entries.value.length) void reload();
+});
+
+const reading = computed(() => !!index.value?.building);
+const countLine = computed(() => {
+  if (!finding.value?.query.trim() || !entries.value.length) return "";
+  if (total.value > entries.value.length) return `First ${entries.value.length.toLocaleString()} of ${total.value.toLocaleString()}`;
+  return plural(entries.value.length, "match", "matches");
+});
+const findLine = computed(() => {
+  const read = index.value?.read ?? 0;
+  const waiting = reading.value && !index.value?.files;
+  if (waiting) return read ? `Getting ready to search: ${read.toLocaleString()} names read so far.` : "Getting ready to search…";
+  if (!finding.value?.query.trim()) return "Find any file or folder on this phone by a word in its name.";
+  const more = reading.value ? " Still reading this phone's names, so more may turn up." : "";
+  return `No names on this phone have a word starting with “${finding.value.query.trim()}”.${more}`;
+});
+
+/** From a search or a category: the folder a file is in, and Back returns. */
+function showWhere(e: Entry) {
+  const up = parentOf(e.path);
+  sheet.value = null;
+  if (up) w.goFrom(up);
+}
 // Opened straight on a folder (from Connections, or Recent after a restart),
 // the volumes' names for the chips may not be known yet.
 let unlisten: UnlistenFn | undefined;
@@ -167,10 +223,19 @@ onMounted(async () => {
   unlisten = await listen<Fetching>("fetch://progress", (e) => {
     if (fetching.value?.path === e.payload.path) fetching.value = { ...e.payload };
   });
+  unlistenIndex = await listen<IndexState>("index://progress", (e) => {
+    const was = index.value;
+    index.value = e.payload;
+    // More names came in: what was found may have grown.
+    if (finding.value?.query.trim() && (!e.payload.building || !was?.files)) void reload();
+  });
 });
+let unlistenIndex: UnlistenFn | undefined;
 onUnmounted(() => {
   unlisten?.();
+  unlistenIndex?.();
   clearTimeout(slowTimer);
+  clearTimeout(typing);
 });
 
 const SORTS: { id: Sort; label: string }[] = [
@@ -198,18 +263,13 @@ const top = computed(() => (folder.value ? topOf(folder.value, store.tops.value)
 const atTop = computed(() => !!folder.value && !!top.value && folder.value.replace(/\/+$/, "") === top.value.path.replace(/\/+$/, ""));
 const title = computed(() => {
   if (place.value.kind === "category") return CATEGORY_LABEL[place.value.category];
+  if (place.value.kind === "search") return "Search";
   if (!folder.value) return "Files";
   return atTop.value ? top.value!.label : nameOf(folder.value);
 });
 const chips = computed(() => (folder.value ? crumbs(folder.value, store.tops.value) : []));
 
-function back() {
-  if (place.value.kind === "folder" && !atTop.value) {
-    const up = parentOf(place.value.path);
-    if (up) return w.go({ kind: "folder", path: up });
-  }
-  w.go({ kind: "home" });
-}
+const back = () => w.up(atTop.value);
 // Android's back: end selection first, then go up a level.
 useBack(() => {
   if (w.selecting.value) return w.clearPicks(), true;
@@ -275,7 +335,7 @@ async function tap(e: Entry) {
   if (heldFired) return void (heldFired = false);
   if (pulled) return;
   if (w.selecting.value) return w.toggle(e.path);
-  if (e.is_dir) return w.go({ kind: "folder", path: e.path });
+  if (e.is_dir) return folder.value ? w.go({ kind: "folder", path: e.path }) : w.goFrom(e.path);
   if (isPicture(e.name)) {
     const photos = shown.value.filter((x) => !x.is_dir && isPicture(x.name));
     viewing.value = { items: photos, at: Math.max(0, photos.findIndex((x) => x.path === e.path)) };
@@ -479,6 +539,21 @@ const progress = (e: Entry) => (fetching.value?.path === e.path ? fetching.value
       </div>
       <button class="smallbtn" @click="w.pickAll(shown.map((e) => e.path))">Select all</button>
     </div>
+    <div v-else-if="finding" class="head">
+      <button class="back" aria-label="Back" @click="back">‹</button>
+      <input
+        ref="findBox"
+        :value="typed"
+        class="find grow"
+        type="search"
+        enterkeyhint="search"
+        placeholder="Search this phone"
+        aria-label="Search this phone"
+        @input="onType(($event.target as HTMLInputElement).value)"
+        @keydown.enter="($event.target as HTMLInputElement).blur()"
+      />
+      <button class="iconbtn" aria-label="More" @click="sheet = 'more'"><PIcon of="more" :size="22" /></button>
+    </div>
     <div v-else class="head">
       <button class="back" aria-label="Back" @click="back">‹</button>
       <h1 class="grow">{{ title }}</h1>
@@ -503,6 +578,7 @@ const progress = (e: Entry) => (fetching.value?.path === e.path ? fetching.value
     <div class="bar">
       <button class="sortbtn" @click="sheet = 'sort'">{{ SORTS.find((s) => s.id === w.win.value.sort)!.label.split(" ")[0] }} ▾</button>
       <span v-if="loading && slow" class="count-line wait"><PLoadBar :label="`Opening ${title}`" /></span>
+      <span v-else-if="finding" class="quiet count-line">{{ countLine }}</span>
       <span v-else class="quiet count-line">{{ loading && !entries.length ? "" : fileBytes ? `${entries.length} · ${bytes(fileBytes)}` : plural(entries.length, "item") }}</span>
       <div class="seg" role="group" aria-label="View">
         <button v-for="v in VIEWS" :key="v.id" :class="{ on: view === v.id }" :aria-label="v.label" :aria-pressed="view === v.id" @click="w.setView(v.id)"><PIcon :of="v.art" :size="18" /></button>
@@ -521,6 +597,7 @@ const progress = (e: Entry) => (fetching.value?.path === e.path ? fetching.value
       <div class="pull" :style="{ height: `${pull}px` }" aria-hidden="true"><span v-if="pull > 20">{{ pull >= 60 ? "Let go to refresh" : "Pull to refresh" }}</span></div>
       <p v-if="said" class="line">{{ said }}</p>
       <PTrouble v-if="trouble" :error="trouble" />
+      <p v-else-if="finding && (!finding.query.trim() || (!shown.length && !loading))" class="line">{{ findLine }}</p>
       <p v-else-if="!loading && !shown.length" class="line">{{ search ? "Nothing here has that in its name." : place.kind === "category" ? "Nothing of this kind on this phone." : "This folder is empty." }}</p>
       <div v-if="loading && slow && !entries.length" class="ghosts" :class="view" aria-hidden="true">
         <div v-for="i in ghosts" :key="i" class="ghost" :style="{ height: `${rowHeight}px` }">
@@ -554,10 +631,12 @@ const progress = (e: Entry) => (fetching.value?.path === e.path ? fetching.value
               <PThumb :name="e.name" :path="e.path" :is-dir="e.is_dir" :size="view === 'detailed' ? 66 : 36" />
               <span class="text">
                 <b>{{ e.name }}</b>
+                <span v-if="finding && !progress(e)" class="quiet where">{{ whereOf(e) }}</span>
                 <template v-if="progress(e)">
                   <span class="quiet">Opening… {{ bytes(progress(e)!.done) }} of {{ bytes(progress(e)!.total) }}</span>
                   <span class="fetchbar"><i :style="{ width: `${progress(e)!.total ? (100 * progress(e)!.done) / progress(e)!.total : 5}%` }"></i></span>
                 </template>
+                <span v-else-if="view === 'detailed' && finding" class="quiet where">{{ [kindLine(e), e.modified ? when(e.modified) : ""].filter(Boolean).join(" · ") }}</span>
                 <template v-else-if="view === 'detailed'">
                   <span class="quiet">{{ kindLine(e) }}</span>
                   <span v-if="e.modified" class="quiet">{{ when(e.modified) }}</span>
@@ -603,7 +682,7 @@ const progress = (e: Entry) => (fetching.value?.path === e.path ? fetching.value
     <PSheet v-if="sheet === 'more'" :title="title" @close="sheet = null">
       <div class="options">
         <button v-if="folder" class="option" @click="askName('new')">New folder</button>
-        <button v-if="folder" class="option" :class="{ on: w.hidden.value }" @click="w.setHidden(!w.hidden.value); sheet = null">Show hidden files</button>
+        <button v-if="folder || finding" class="option" :class="{ on: w.hidden.value }" @click="w.setHidden(!w.hidden.value); sheet = null">Show hidden files</button>
         <button class="option" @click="sheet = null; reload()">Refresh</button>
       </div>
     </PSheet>
@@ -612,6 +691,7 @@ const progress = (e: Entry) => (fetching.value?.path === e.path ? fetching.value
         <button v-if="picked.size === 1" class="option" @click="askName('rename')">Rename</button>
         <button v-if="infoFor" class="option" @click="sheet = 'info'">Info</button>
         <button v-if="infoFor && !infoFor.is_dir" class="option" @click="sheet = null; openElsewhere(infoFor)">Open with…</button>
+        <button v-if="infoFor && !folder" class="option" @click="showWhere(infoFor)">Show in its folder</button>
         <div v-if="!infoFor" class="detail">
           <b>{{ pickedBytes ? `${what(pickedEntries)} · ${bytes(pickedBytes)}` : what(pickedEntries) }}</b>
           <span class="quiet">In {{ [...chips.map((c) => c.label), title].join(" › ") }}</span>
@@ -667,6 +747,8 @@ h1 { margin: 0; font-size: 32px; line-height: 1.08; font-weight: 800; letter-spa
 .iconbtn { width: 44px; font-size: 20px; }
 .txtbtn, .smallbtn { padding: 0 12px; font-size: 15px; white-space: nowrap; }
 .iconbtn:active, .txtbtn:active, .smallbtn:active { transform: var(--p-press); box-shadow: none; }
+.find { height: 44px; padding: 0 12px; font: inherit; font-size: 17px; color: var(--text); background: var(--panel); border: var(--p-bw) solid var(--edge); border-radius: var(--p-r); }
+.where { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
 .search { flex: none; margin: 0 20px 10px; height: 44px; padding: 0 12px; font: inherit; font-size: 16px; color: var(--text); background: var(--panel); border: var(--p-bw) solid var(--edge); border-radius: var(--p-r); }
 .crumbs { flex: none; display: flex; align-items: center; gap: 6px; padding: 0 20px 10px; overflow-x: auto; white-space: nowrap; scrollbar-width: none; }
 .crumbs:empty { display: none; }

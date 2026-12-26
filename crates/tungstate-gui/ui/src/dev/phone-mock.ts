@@ -6,7 +6,7 @@
 // up run ends; without it the run stays going until Pause or Stop.
 // `?clear=no|old` has the person refuse removing them, or an Android too old
 // to ask; `?clear=wait` leaves the question open. `?android` for its words.
-// Files: `?files=ask` before All files access; `?open=PATH` opens a window
+// Files: `?files=ask` before All files access; `?find=WORDS` searches; `?open=PATH` opens a window
 // there, `?second=PATH` a second window; `?hold=Name` long-presses a row; `?move=run|done|paused` says where a
 // pasted transfer is; `?identical` has it ask about an identical copy.
 // `?slow=MS` holds every folder listing that long, to photograph the loader.
@@ -126,6 +126,24 @@ const VOLUMES: T.Volume[] = [
   { label: "SD card", path: "/storage/1A2B-3C4D", total: 64 * GB, free: 22 * GB, removable: true },
 ];
 TREE["/storage/1A2B-3C4D"] = [at("/storage/1A2B-3C4D", "Movies", 0, 30, true)];
+TREE[`${SD}/Download`] = [
+  at(`${SD}/Download`, "Invoice-March-2026.pdf", 182_000, 34), at(`${SD}/Download`, "invoice_april_2026.pdf", 176_000, 4),
+  at(`${SD}/Download`, "boarding-pass.pdf", 96_000, 12), at(`${SD}/Download`, "Lease agreement.docx", 412_000, 60),
+];
+TREE[`${SD}/Documents`] = [
+  at(`${SD}/Documents`, "Invoices", 0, 4, true), at(`${SD}/Documents`, "MyInvoiceTemplate.xlsx", 58_000, 120), at(`${SD}/Documents`, "Tax 2025.pdf", 1_200_000, 70),
+];
+TREE[`${SD}/Documents/Invoices`] = [at(`${SD}/Documents/Invoices`, "invoice-0042.pdf", 140_000, 9), at(`${SD}/Documents/Invoices`, "invoice-0041.pdf", 138_000, 40)];
+/** What search finds in the fake phone: every typed word starting a word in
+ *  the name, as the real index matches. */
+function findNames(query: string): T.Matches {
+  const terms = query.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+  const wordsOf = (name: string) => name.replace(/([a-z])([A-Z])/g, "$1 $2").replace(/(\d)(\D)|(\D)(\d)/g, "$1$3 $2$4").toLowerCase().split(/[^\p{L}\p{N}]+/u);
+  const all = Object.entries(TREE).filter(([k]) => k.startsWith("/storage")).flatMap(([, list]) => list);
+  const entries = terms.length ? all.filter((e) => terms.every((t) => wordsOf(e.name).some((w) => w.startsWith(t)) || e.name.toLowerCase().startsWith(t))) : [];
+  return { total: entries.length, entries };
+}
+const indexReading = params.get("index") === "reading";
 const tally = (gb: number, count: number): T.Tally => ({ count, bytes: Math.round(gb * GB) });
 let filesAccess: T.PhotoAccess = params.get("files") === "ask" ? "ask" : "full";
 
@@ -216,6 +234,8 @@ function answer(cmd: string, a: Record<string, unknown>): unknown {
       return slow ? new Promise((done) => setTimeout(() => done(listing), slow)) : listing;
     }
     case "volumes": return VOLUMES;
+    case "index_state": case "index_refresh": return { files: indexReading ? 0 : 248_113, building: indexReading, read: indexReading ? 42_000 : 0 } satisfies T.IndexState;
+    case "find_names": return findNames(indexReading ? "" : String(a.query));
     case "plugin:photos|files_access": return filesAccess;
     case "plugin:photos|ask_files": filesAccess = "full"; return filesAccess;
     case "plugin:photos|categories":
@@ -369,6 +389,10 @@ if (second) {
   useWindows().second({ kind: "folder", path: second });
   useWindows().switchTo(0);
 }
+// `?find=WORDS`: a search for them, `?find=` an empty one; `?index=reading`
+// while the name index is still being read.
+const searched = params.get("find");
+if (searched !== null) useWindows().go({ kind: "search", query: searched });
 // `?tabs=PATH|PATH…`: more tabs, each opened as a storage or connection is.
 for (const path of (params.get("tabs") ?? "").split("|").filter(Boolean)) useWindows().openTab({ kind: "folder", path });
 createApp(PhoneApp).mount("#app");

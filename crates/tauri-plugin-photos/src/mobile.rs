@@ -7,8 +7,8 @@ use tauri::{
 };
 
 use crate::{
-    Access, Asset, Categories, Category, CategoryArgs, Filter, Insets, Notice, NoticeAnswer, Order,
-    PathsArgs, Removed, Result, StoredFile, Summary,
+    Access, Asset, Categories, Category, CategoryArgs, Filter, Insets, NamePage, NamesArgs, Notice,
+    NoticeAnswer, Order, PathsArgs, Removed, Result, StoredFile, Summary,
 };
 
 #[cfg(target_os = "ios")]
@@ -44,6 +44,11 @@ struct Assets {
 #[derive(Deserialize)]
 struct Files {
     files: Vec<StoredFile>,
+}
+
+#[derive(Deserialize)]
+struct RowIds {
+    ids: Vec<i64>,
 }
 
 #[derive(Serialize)]
@@ -169,6 +174,23 @@ impl<R: Runtime> Photos<R> {
             .0
             .run_mobile_plugin::<Files>("categoryFiles", args)?
             .files)
+    }
+
+    /// One page of every file and folder's name, for the search index.
+    ///
+    /// # Errors
+    /// The phone's code failed.
+    pub fn names(&self, args: NamesArgs) -> Result<NamePage> {
+        Ok(self.0.run_mobile_plugin("names", args)?)
+    }
+
+    /// The id of every row the system's index holds, so the search index can
+    /// drop what has gone.
+    ///
+    /// # Errors
+    /// The phone's code failed.
+    pub fn name_ids(&self) -> Result<Vec<i64>> {
+        Ok(self.0.run_mobile_plugin::<RowIds>("nameIds", ())?.ids)
     }
 
     /// Offers these files to other apps through the system's share sheet.

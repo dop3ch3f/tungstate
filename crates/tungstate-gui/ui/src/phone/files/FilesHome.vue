@@ -8,6 +8,7 @@
 import { computed, onMounted, onUnmounted, ref } from "vue";
 import { bytes } from "../../lib/format";
 import { useConnections } from "../../state/useConnections";
+import { search as finder } from "../../engine/commands";
 import { usePhoneNav } from "../nav";
 import { CARD_LOOK, CATEGORIES, HOME_LOOK, PHONE_LOOK, connectionLook } from "../lib/look";
 import { connectionOf, nameOf, parentOf, topOf } from "../lib/paths";
@@ -35,7 +36,11 @@ const nav = usePhoneNav();
 const net = useDiscovery();
 const t = useTransfer();
 onMounted(() => {
-  void store.load();
+  // Brings the name index up to date while you look around, so a search
+  // opened in a moment has every file in it.
+  void store.load().then(() => {
+    if (store.access.value === "full") void finder.refresh().catch(() => {});
+  });
   void conns.load();
   if (!net.looked.value) void net.look();
 });
@@ -98,6 +103,9 @@ function within(path: string): string {
       <button class="iconbtn" aria-label="More" @click="openMenu"><PIcon of="more" :size="22" /></button>
     </div>
     <div class="body">
+      <button v-if="store.access.value === 'full'" class="find" @click="w.go({ kind: 'search', query: '' })">
+        <PIcon of="search" :size="20" /><span>Search this phone</span>
+      </button>
       <PTrouble v-if="store.problem.value" :error="store.problem.value" />
       <!-- Not while a transfer runs: its own unfinished work would be listed. -->
       <ResumeCard v-if="!t.running.value" />
@@ -186,6 +194,8 @@ h1 { flex: 1; margin: 0; font-size: 32px; line-height: 1.08; font-weight: 800; l
 h2 { margin: 16px 0 8px; font-size: 15px; font-weight: 800; }
 .body { flex: 1; min-height: 0; overflow-y: auto; padding: 0 20px 20px; }
 .iconbtn { flex: none; display: grid; place-items: center; width: 44px; height: 44px; color: var(--text); background: var(--panel); border: var(--p-bw) solid var(--edge); border-radius: var(--p-r); box-shadow: var(--p-lift); }
+.find { display: flex; align-items: center; gap: 10px; width: 100%; height: 48px; margin-bottom: 4px; padding: 0 14px; font: inherit; font-size: 16px; text-align: left; color: var(--text-quiet); background: var(--panel); border: var(--p-bw) solid var(--edge); border-radius: var(--p-r); }
+.find:active { background: var(--surface-hover); }
 .iconbtn:active { transform: var(--p-press); box-shadow: none; }
 .day { display: flex; align-items: center; gap: 10px; margin: 12px 4px 0; font-size: 15px; font-weight: 700; color: var(--text-quiet); }
 .options { display: flex; flex-direction: column; overflow: hidden; background: var(--panel); border: var(--p-bw) solid var(--edge); border-radius: var(--p-r); }

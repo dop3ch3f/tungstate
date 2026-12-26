@@ -76,7 +76,7 @@ The "Teaches" column below is adjusted for a Rust newcomer: ownership and borrow
 | F1b | Theme picker on the phone: Look (Clean, Retro, Paper & graphite) × Light / Dark / Match the system | **pick a look, it sticks across launches** | |
 | F1c | Clean, light and dark: glass panels and a colour wash per section, the new default | **a fresh install opens in Clean** | |
 | F1d | Logo: the WO tile redrawn, with an Android monochrome layer | **the launcher shows the new mark** | |
-| F2a | One-word find: a name index in the journal (FTS5) and a search bar on Files home | **type a word, see every match on the phone** | |
+| F2a | One-word find: a name index (FTS5, its own cache database, fed from Android's media index) and a search bar on Files home — [tour](slices/f2a-tour.md) | **type a word, see every match on the phone** | external-content FTS5 with triggers, a `swap` as a one-step claim, `let` chains |
 | F2b | Four more categories: Screenshots, Chat apps, Large files, Archives & installers | | |
 | F2c | Storage map: a tappable treemap of the phone, duplicates marked | **see what fills the phone at a glance** | |
 | F2d | Old chat files: a Free up mode by age and chat-app folder, sent media pre-marked | **clear six-month-old WhatsApp media** | |

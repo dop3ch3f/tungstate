@@ -31,6 +31,7 @@ function face(p: Place, i: number): Face {
     const c = CATEGORIES.find((x) => x.id === p.category)!;
     return { art: c.art, tint: c.tint, light: false, name: c.label, on: "This phone" };
   }
+  if (p.kind === "search") return { art: "search", tint: "var(--tint-home)", light: false, name: p.query.trim() || "Search", on: "This phone" };
   const look = folderLook(p.path, store.volumes.value, schemeOf);
   const top = topOf(p.path, store.tops.value);
   const atTop = top && p.path.replace(/\/+$/, "") === top.path.replace(/\/+$/, "");

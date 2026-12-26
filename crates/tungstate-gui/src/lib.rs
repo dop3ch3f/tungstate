@@ -23,6 +23,7 @@ mod keepalive;
 mod ledger;
 mod network;
 mod previews;
+mod search;
 mod sync;
 mod volumes;
 mod watching;
@@ -101,6 +102,8 @@ struct App {
     ended: Mutex<Option<Ended>>,
     /// Whether the tools may run: the phone's trial and purchase.
     paid: entitlement::Paid,
+    /// Every file's name on the phone, for the search on Files home.
+    search: search::Search,
 }
 
 /// Work waiting for a worker, and whether a worker is there to take it.
@@ -3348,6 +3351,7 @@ fn new_app(journal: Journal, watcher: Arc<watching::Watching>) -> App {
         ledger: Arc::default(),
         ended: Mutex::new(None),
         paid: entitlement::Paid::default(),
+        search: search::Search::open(cache_dir().as_deref()),
     }
 }
 
@@ -3463,6 +3467,9 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             network::discover,
+            search::index_state,
+            search::index_refresh,
+            search::find_names,
             previews::fetch_copy,
             network::connection_shares,
             freeup::free_up_start,

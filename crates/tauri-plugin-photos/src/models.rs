@@ -185,3 +185,39 @@ pub struct NoticeAnswer {
     #[serde(default)]
     pub stop: bool,
 }
+
+/// What to read for the search index: rows after `after` (by the system
+/// index's own id, for paging), changed since generation `since` (-1 for all).
+#[derive(Debug, Clone, Copy, Serialize)]
+pub struct NamesArgs {
+    pub since: i64,
+    pub after: i64,
+    pub limit: u32,
+}
+
+/// One page of names from the system's index.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NamePage {
+    pub rows: Vec<NameRow>,
+    /// Changes when Android rebuilds its index, which renumbers every row.
+    pub version: String,
+    /// Whether this Android reports when each row last changed (11 and later).
+    /// Without it, every refresh reads every row.
+    pub generations: bool,
+}
+
+/// One file or folder as the system's index knows it.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NameRow {
+    pub id: i64,
+    pub path: String,
+    pub name: String,
+    pub size: u64,
+    /// Zero where the index did not say.
+    pub modified_ms: i64,
+    pub folder: bool,
+    /// When the row last changed, on the index's own clock; zero before 11.
+    pub generation: i64,
+}

@@ -1,0 +1,267 @@
+//! Find any file on the phone by name, from Files home.
+//!
+//! The index is fed from Android's own media index, which already knows
+//! every file and folder in shared storage: reading it is seconds, where
+//! walking the disk through Android's storage layer is minutes. Android 11
+//! and later number every change, so after the first read only what changed
+//! is read again. Deleted files leave no row to read, so a refresh also
+//! asks for every id still there and drops the rest.
+//!
+//! Only while the app is open, and only when asked: the window refreshes
+//! when Files home or a search opens, never on a timer.
+
+use std::path::Path;
+use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::time::{Duration, Instant};
+
+use serde::Serialize;
+use tauri::{AppHandle, Emitter, Manager, State};
+use tungstate_index::{Ask, MOST, NameIndex, Order};
+
+use crate::App;
+
+/// Two refreshes closer together than this are one: opening Files home and
+/// then a search should not read the phone twice.
+const QUIET: Duration = Duration::from_secs(30);
+
+/// The search index and whether it is being filled.
+pub(crate) struct Search {
+    /// `None` when the cache folder could not hold it; search then says so.
+    index: Option<NameIndex>,
+    building: AtomicBool,
+    /// Names read so far in the refresh under way, for "Reading names…".
+    read: AtomicUsize,
+    last: Mutex<Option<Instant>>,
+}
+
+impl Search {
+    /// Opens the index in `cache`. One that will not open is deleted and
+    /// started again: it is only ever a copy of what is on the disk.
+    pub(crate) fn open(cache: Option<&Path>) -> Self {
+        let index = cache.and_then(|dir| {
+            let path = dir.join("names.db");
+            NameIndex::open(&path).ok().or_else(|| {
+                let _ = std::fs::remove_file(&path);
+                NameIndex::open(&path)
+                    .inspect_err(|error| tracing::warn!(%error, "search index unavailable"))
+                    .ok()
+            })
+        });
+        Self {
+            index,
+            building: AtomicBool::new(false),
+            read: AtomicUsize::new(0),
+            last: Mutex::new(None),
+        }
+    }
+
+    fn state(&self) -> IndexState {
+        IndexState {
+            files: self.index.as_ref().and_then(|i| i.len().ok()).unwrap_or(0),
+            building: self.building.load(Ordering::Acquire),
+            read: self.read.load(Ordering::Relaxed),
+        }
+    }
+}
+
+/// How the index stands, for the search window's waiting line.
+#[derive(Debug, Clone, Copy, Serialize)]
+pub(crate) struct IndexState {
+    files: usize,
+    building: bool,
+    read: usize,
+}
+
+/// One match, shaped as a file window's entry.
+#[derive(Debug, Clone, Serialize)]
+pub(crate) struct Match {
+    name: String,
+    path: String,
+    is_dir: bool,
+    size: u64,
+    modified: Option<i64>,
+}
+
+/// The first matches and how many there are in all.
+#[derive(Debug, Clone, Serialize)]
+pub(crate) struct Matches {
+    total: usize,
+    entries: Vec<Match>,
+}
+
+#[tauri::command]
+pub(crate) fn index_state(state: State<'_, App>) -> IndexState {
+    state.search.state()
+}
+
+/// Brings the index up to date in the background, unless it is already
+/// doing so or did moments ago. Progress arrives as `index://progress`.
+#[tauri::command]
+pub(crate) fn index_refresh(app: AppHandle, state: State<'_, App>) -> IndexState {
+    let search = &state.search;
+    let due = {
+        let mut last = search
+            .last
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let due = last.is_none_or(|at| at.elapsed() >= QUIET);
+        if due {
+            *last = Some(Instant::now());
+        }
+        due
+    };
+    // `swap` makes the check and the claim one step, so two windows asking
+    // at once start one refresh.
+    if search.index.is_some() && due && !search.building.swap(true, Ordering::AcqRel) {
+        search.read.store(0, Ordering::Relaxed);
+        std::thread::spawn(move || {
+            let state = app.state::<App>();
+            let search = &state.search;
+            if let Some(index) = &search.index
+                && let Err(error) = refresh(&app, index, &search.read)
+            {
+                tracing::warn!(%error, "the search index could not be brought up to date");
+            }
+            search.building.store(false, Ordering::Release);
+            let _ = app.emit("index://progress", search.state());
+        });
+    }
+    search.state()
+}
+
+#[tauri::command(async)]
+pub(crate) fn find_names(
+    query: String,
+    hidden: bool,
+    order: String,
+    state: State<'_, App>,
+) -> Result<Matches, String> {
+    let index = state
+        .search
+        .index
+        .as_ref()
+        .ok_or("Search isn't available: there was no room for its index.")?;
+    let found = index
+        .find(&Ask {
+            query: &query,
+            hidden,
+            order: Order::parse(&order),
+            most: MOST,
+        })
+        .map_err(|e| e.to_string())?;
+    Ok(Matches {
+        total: found.total,
+        entries: found
+            .hits
+            .into_iter()
+            .map(|h| Match {
+                name: h.name,
+                path: h.path,
+                is_dir: h.folder,
+                size: h.size,
+                modified: h.modified,
+            })
+            .collect(),
+    })
+}
+
+/// Reads what changed since the last refresh into the index.
+#[cfg(target_os = "android")]
+fn refresh(app: &AppHandle, index: &NameIndex, read: &AtomicUsize) -> Result<(), String> {
+    use std::collections::HashSet;
+    use tauri_plugin_photos::{NamesArgs, PhotosExt};
+    use tungstate_index::Named;
+
+    const PAGE: u32 = 2000;
+    let photos = app.photos();
+    let had = !index.is_empty().map_err(|e| e.to_string())?;
+    let mut since: i64 = index
+        .marked("generation")
+        .map_err(|e| e.to_string())?
+        .and_then(|g| g.parse().ok())
+        .unwrap_or(-1);
+    let mut newest = since;
+    let mut after = 0;
+    let mut checked_version = false;
+    loop {
+        let page = photos
+            .names(NamesArgs {
+                since,
+                after,
+                limit: PAGE,
+            })
+            .map_err(|e| e.to_string())?;
+        if !checked_version {
+            checked_version = true;
+            // Android rebuilt its index: every id now names some other file,
+            // so start over. The page in hand was filtered by the old
+            // numbering and is read again.
+            if index
+                .marked("version")
+                .map_err(|e| e.to_string())?
+                .as_deref()
+                != Some(&page.version)
+            {
+                index.clear().map_err(|e| e.to_string())?;
+                index
+                    .mark("version", &page.version)
+                    .map_err(|e| e.to_string())?;
+                if since >= 0 {
+                    since = -1;
+                    newest = -1;
+                    continue;
+                }
+            }
+        }
+        let Some(last) = page.rows.last() else { break };
+        after = last.id;
+        let batch: Vec<Named> = page
+            .rows
+            .iter()
+            .map(|r| Named {
+                key: r.id.to_string(),
+                path: r.path.clone(),
+                name: r.name.clone(),
+                folder: r.folder,
+                size: r.size,
+                modified: (r.modified_ms > 0).then_some(r.modified_ms),
+            })
+            .collect();
+        newest = page
+            .rows
+            .iter()
+            .map(|r| r.generation)
+            .fold(newest, i64::max);
+        index.put(&batch).map_err(|e| e.to_string())?;
+        read.fetch_add(batch.len(), Ordering::Relaxed);
+        let _ = app.emit("index://progress", app.state::<App>().search.state());
+        if page.rows.len() < PAGE as usize {
+            break;
+        }
+    }
+    // A deleted file leaves no changed row behind; only the ids that are
+    // still there can say it went. A first build has nothing to drop.
+    if had {
+        let alive: HashSet<String> = photos
+            .name_ids()
+            .map_err(|e| e.to_string())?
+            .into_iter()
+            .map(|id| id.to_string())
+            .collect();
+        index.keep_only(&alive).map_err(|e| e.to_string())?;
+    }
+    if newest >= 0 {
+        index
+            .mark("generation", &newest.to_string())
+            .map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+
+/// Nothing feeds it off Android yet; a desktop will walk its folders.
+#[cfg(not(target_os = "android"))]
+#[allow(clippy::unnecessary_wraps)] // the Android version can fail
+fn refresh(_app: &AppHandle, _index: &NameIndex, _read: &AtomicUsize) -> Result<(), String> {
+    Ok(())
+}

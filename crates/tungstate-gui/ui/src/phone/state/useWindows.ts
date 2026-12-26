@@ -6,13 +6,16 @@
 
 import { computed, reactive, ref } from "vue";
 import type { Category } from "../../engine/types";
+import { parentOf } from "../lib/paths";
 import { storedView, type View } from "../lib/views";
 
-/** Where a window is: Files home, a folder, or one category tile's files. */
+/** Where a window is: Files home, a folder, one category tile's files, or
+ *  what a search found. */
 export type Place =
   | { kind: "home" }
   | { kind: "folder"; path: string }
-  | { kind: "category"; category: Category };
+  | { kind: "category"; category: Category }
+  | { kind: "search"; query: string };
 
 export type Sort = "newest" | "oldest" | "name" | "largest";
 export type { View };
@@ -26,6 +29,9 @@ export interface Win {
   /** How far down each folder was scrolled, so coming back up a level lands
    *  where you left it, as ES does. */
   scrolled: Map<string, number>;
+  /** A list this window left for one of its folders, and that folder: Back
+   *  from there returns to the list rather than going up. */
+  cameFrom: { place: Place; at: string } | null;
 }
 
 /** Enough for this phone, a card and a few connections; past that the strip
@@ -36,7 +42,7 @@ const HIDDEN_KEY = "tungstate.phone.hidden";
 
 
 const fresh = (place: Place = { kind: "home" }): Win =>
-  reactive({ place, sort: "newest", view: storedView(localStorage.getItem(VIEW_KEY)), picked: new Set<string>(), scrolled: new Map<string, number>() });
+  reactive({ place, sort: "newest", view: storedView(localStorage.getItem(VIEW_KEY)), picked: new Set<string>(), scrolled: new Map<string, number>(), cameFrom: null });
 
 const wins = ref<Win[]>([fresh()]);
 /** Names starting with a dot, shown or not, in every window. */
@@ -53,8 +59,27 @@ const win = computed(() => wins.value[active.value]!);
 const selecting = computed(() => win.value.picked.size > 0);
 
 function go(place: Place) {
+  if (place.kind !== "folder") win.value.cameFrom = null;
   win.value.place = place;
   win.value.picked = new Set();
+}
+
+/** Back: to the list a folder was opened from, else up a folder (unless
+ *  `atTop`, a volume's or connection's own top), else Files home. */
+function up(atTop: boolean) {
+  const at = win.value.place;
+  const from = win.value.cameFrom;
+  if (from && at.kind === "folder" && at.path === from.at) return go(from.place);
+  const parent = at.kind === "folder" && !atTop ? parentOf(at.path) : null;
+  go(parent ? { kind: "folder", path: parent } : { kind: "home" });
+}
+
+/** Opens `folder` from a list of files from all over (a search, a
+ *  category), so Back from it comes back to the list. */
+function goFrom(folder: string) {
+  const at = win.value.place;
+  go({ kind: "folder", path: folder });
+  win.value.cameFrom = { place: at, at: folder };
 }
 
 function toggle(path: string) {
@@ -139,5 +164,5 @@ function setView(view: View) {
 }
 
 export function useWindows() {
-  return { wins, active, win, selecting, hidden, setHidden, go, toggle, pickAll, clearPicks, openTab, newTab, rehome, second, close, switchTo, setView, max: MAX };
+  return { wins, active, win, selecting, hidden, setHidden, go, goFrom, up, toggle, pickAll, clearPicks, openTab, newTab, rehome, second, close, switchTo, setView, max: MAX };
 }

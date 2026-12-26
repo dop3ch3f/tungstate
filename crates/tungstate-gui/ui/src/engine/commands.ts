@@ -224,6 +224,17 @@ export const phone = {
   fetchCopy: (path: string) => invoke<string>("fetch_copy", { path }),
 };
 
+/** Every file's name on the phone, for the search on Files home. */
+export const search = {
+  state: () => invoke<T.IndexState>("index_state"),
+  /** Brings the index up to date in the background, unless it did moments
+   *  ago; `index://progress` follows as it reads. */
+  refresh: () => invoke<T.IndexState>("index_refresh"),
+  /** Names with every typed word starting a word in them, folders first,
+   *  at most a thousand, picked in `order`. */
+  find: (query: string, hidden: boolean, order: T.Order) => invoke<T.Matches>("find_names", { query, hidden, order }),
+};
+
 /** What the add-connection form asks of the network. */
 export const network = {
   /** Looks for file servers for a few seconds. Each one also arrives as

@@ -71,6 +71,15 @@ class CategoryArgs {
 }
 
 @InvokeArg
+class NamesArgs {
+  /** Only rows changed after this generation; -1 for every row. */
+  var since: Long = -1
+  /** Only rows after this id: the system index's own, for paging. */
+  var after: Long = 0
+  var limit: Int = 2000
+}
+
+@InvokeArg
 class PathArgs {
   lateinit var path: String
 }
@@ -194,6 +203,10 @@ class PhotosPlugin(private val activity: Activity) : Plugin(activity) {
   // they get their own lane rather than queueing behind the tiles' tally or
   // a Free up count on `worker`.
   private val lists = Executors.newSingleThreadExecutor()
+
+  // Filling the search index reads every name on the phone, page by page;
+  // in its own lane so a category list never waits behind it.
+  private val indexer = Executors.newSingleThreadExecutor()
 
   private var multicastLock: WifiManager.MulticastLock? = null
 
@@ -424,6 +437,88 @@ class PhotosPlugin(private val activity: Activity) : Plugin(activity) {
       }
       val ret = JSObject()
       ret.put("files", list)
+      invoke.resolve(ret)
+    }
+  }
+
+  /**
+   * One page of every file and folder the system's index knows, in id order,
+   * for the search index. With `since`, only rows changed after that
+   * generation: Android 11 numbers every change, so a refresh reads what is
+   * new rather than all quarter-million rows.
+   */
+  @Command
+  fun names(invoke: Invoke) {
+    val args = invoke.parseArgs(NamesArgs::class.java)
+    offMain(invoke, "could not read the names of files on this phone", indexer) {
+      val generations = Build.VERSION.SDK_INT >= 30
+      val id = MediaStore.MediaColumns._ID
+      @Suppress("DEPRECATION")
+      val data = MediaStore.MediaColumns.DATA
+      val projection = mutableListOf(id, data, MediaStore.MediaColumns.DISPLAY_NAME, MediaStore.MediaColumns.SIZE,
+        MediaStore.MediaColumns.DATE_MODIFIED, MediaStore.MediaColumns.MIME_TYPE, "format")
+      var where = "$id > ? AND $data IS NOT NULL"
+      val whereArgs = mutableListOf(args.after.toString())
+      if (generations) {
+        projection.add(MediaStore.MediaColumns.GENERATION_MODIFIED)
+        if (args.since >= 0) {
+          where += " AND ${MediaStore.MediaColumns.GENERATION_MODIFIED} > ?"
+          whereArgs.add(args.since.toString())
+        }
+      }
+      val rows = JSArray()
+      var taken = 0
+      activity.contentResolver.query(MediaStore.Files.getContentUri("external"), projection.toTypedArray(), where,
+        whereArgs.toTypedArray(), "$id ASC")?.use { c ->
+        val idAt = c.getColumnIndexOrThrow(id)
+        val pathAt = c.getColumnIndexOrThrow(data)
+        val nameAt = c.getColumnIndexOrThrow(MediaStore.MediaColumns.DISPLAY_NAME)
+        val sizeAt = c.getColumnIndexOrThrow(MediaStore.MediaColumns.SIZE)
+        val modifiedAt = c.getColumnIndexOrThrow(MediaStore.MediaColumns.DATE_MODIFIED)
+        val mimeAt = c.getColumnIndexOrThrow(MediaStore.MediaColumns.MIME_TYPE)
+        val formatAt = c.getColumnIndexOrThrow("format")
+        val genAt = if (generations) c.getColumnIndexOrThrow(MediaStore.MediaColumns.GENERATION_MODIFIED) else -1
+        while (c.moveToNext()) {
+          val path = c.getString(pathAt) ?: continue
+          // 12289 is MTP's folder; a row with no type may be one too, and
+          // only the disk can say. Typed files never cost a disk check.
+          val folder = c.getInt(formatAt) == 12289 || (c.isNull(mimeAt) && File(path).isDirectory)
+          val one = JSObject()
+          one.put("id", c.getLong(idAt))
+          one.put("path", path)
+          one.put("name", c.getString(nameAt) ?: path.substringAfterLast('/'))
+          one.put("size", if (folder || c.isNull(sizeAt)) 0L else c.getLong(sizeAt))
+          one.put("modifiedMs", if (c.isNull(modifiedAt)) 0L else c.getLong(modifiedAt) * 1000)
+          one.put("folder", folder)
+          one.put("generation", if (genAt >= 0) c.getLong(genAt) else 0L)
+          rows.put(one)
+          // Stopping here rather than with LIMIT, as `files` does: rows cross
+          // over only as they are read.
+          if (++taken >= args.limit) break
+        }
+      }
+      val ret = JSObject()
+      ret.put("rows", rows)
+      ret.put("version", if (Build.VERSION.SDK_INT >= 29) MediaStore.getVersion(activity) else "")
+      ret.put("generations", generations)
+      invoke.resolve(ret)
+    }
+  }
+
+  /** The id of every row with a path, so the search index can drop the
+   *  files that have gone since it last read. */
+  @Command
+  fun nameIds(invoke: Invoke) {
+    offMain(invoke, "could not read the names of files on this phone", indexer) {
+      val id = MediaStore.MediaColumns._ID
+      @Suppress("DEPRECATION")
+      val data = MediaStore.MediaColumns.DATA
+      val ids = JSArray()
+      activity.contentResolver.query(MediaStore.Files.getContentUri("external"), arrayOf(id), "$data IS NOT NULL", null, null)?.use { c ->
+        while (c.moveToNext()) ids.put(c.getLong(0))
+      }
+      val ret = JSObject()
+      ret.put("ids", ids)
       invoke.resolve(ret)
     }
   }

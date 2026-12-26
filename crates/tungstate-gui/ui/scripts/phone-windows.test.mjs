@@ -115,3 +115,27 @@ test("after a connection's folder changes, its tabs go back to its top", () => {
   w.rehome("Area51:");
   assert.deepEqual(places(), ["/storage/emulated/0/DCIM", "Area51:"], "other tabs stay where they are");
 });
+
+test("a folder opened from a search comes back to the search, from however deep", () => {
+  w.go({ kind: "search", query: "invoice" });
+  w.goFrom("/storage/emulated/0/Documents/Invoices");
+  w.go(folder("/storage/emulated/0/Documents/Invoices/2026"));
+  w.up(false);
+  assert.deepEqual(w.win.value.place, folder("/storage/emulated/0/Documents/Invoices"));
+  w.up(false);
+  assert.deepEqual(w.win.value.place, { kind: "search", query: "invoice" });
+  assert.equal(w.win.value.cameFrom, null);
+  w.up(false);
+  assert.deepEqual(w.win.value.place, { kind: "home" });
+});
+
+test("a folder reached any other way goes up as usual, and the top goes home", () => {
+  w.go({ kind: "search", query: "tax" });
+  w.goFrom("/storage/emulated/0/Documents");
+  w.go({ kind: "home" });
+  w.go(folder("/storage/emulated/0/Documents"));
+  w.up(false);
+  assert.deepEqual(w.win.value.place, folder("/storage/emulated/0"));
+  w.up(true);
+  assert.deepEqual(w.win.value.place, { kind: "home" });
+});
