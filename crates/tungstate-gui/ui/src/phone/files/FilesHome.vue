@@ -152,7 +152,7 @@ function within(path: string): string {
         </div>
         <div class="list found">
           <button v-for="f in net.fresh.value" :key="f.address" class="row tight" @click="add(f)">
-            <PTile art="nas" :tint="f.name ? 'var(--tint-connections)' : '#a5a79d'" light :size="34" />
+            <PTile art="nas" :tint="f.name ? 'var(--tint-connections)' : 'var(--tint-plain)'" light :size="34" />
             <span class="text"><b>{{ f.name ?? f.address }}</b><span class="quiet">{{ offersLine(f) }} · {{ f.name ? f.address : "gave no name" }}</span></span>
             <span class="addpill">Add</span>
           </button>
@@ -185,29 +185,29 @@ function within(path: string): string {
 h1 { flex: 1; margin: 0; font-size: 32px; line-height: 1.08; font-weight: 800; letter-spacing: -0.6px; }
 h2 { margin: 16px 0 8px; font-size: 15px; font-weight: 800; }
 .body { flex: 1; min-height: 0; overflow-y: auto; padding: 0 20px 20px; }
-.iconbtn { flex: none; display: grid; place-items: center; width: 44px; height: 44px; color: var(--text); background: var(--panel); border: 2px solid var(--edge); border-radius: 8px; box-shadow: 3px 3px 0 var(--edge); }
-.iconbtn:active { transform: translate(3px, 3px); box-shadow: none; }
+.iconbtn { flex: none; display: grid; place-items: center; width: 44px; height: 44px; color: var(--text); background: var(--panel); border: var(--p-bw) solid var(--edge); border-radius: var(--p-r); box-shadow: var(--p-lift); }
+.iconbtn:active { transform: var(--p-press); box-shadow: none; }
 .day { display: flex; align-items: center; gap: 10px; margin: 12px 4px 0; font-size: 15px; font-weight: 700; color: var(--text-quiet); }
-.options { display: flex; flex-direction: column; overflow: hidden; background: var(--panel); border: 2px solid var(--edge); border-radius: 8px; }
-.option { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 52px; padding: 0 16px; font: inherit; font-size: 16px; font-weight: 700; text-align: left; color: var(--text); background: none; border: 0; border-top: 2px solid var(--edge); }
+.options { display: flex; flex-direction: column; overflow: hidden; background: var(--panel); border: var(--p-bw) solid var(--edge); border-radius: var(--p-r); }
+.option { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 52px; padding: 0 16px; font: inherit; font-size: 16px; font-weight: 700; text-align: left; color: var(--text); background: none; border: 0; border-top: var(--p-bw) solid var(--edge); }
 .option:first-child { border-top: 0; }
 button.option:active { background: var(--surface-hover); }
 .quiet { font-size: 14px; color: var(--text-quiet); }
-.card { display: flex; flex-direction: column; gap: 12px; margin-bottom: 14px; padding: 18px; background: var(--panel); border: 2px solid var(--edge); border-radius: 8px; }
+.card { display: flex; flex-direction: column; gap: 12px; margin-bottom: 14px; padding: 18px; background: var(--panel); border: var(--p-bw) solid var(--edge); border-radius: var(--p-r); }
 .card b { font-size: 19px; }
 .card p { margin: 0; font-size: 15px; line-height: 1.4; color: var(--text-quiet); }
-.list { overflow: hidden; background: var(--panel); border: 2px solid var(--edge); border-radius: 8px; }
-.row { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 70px; padding: 9px 14px; font: inherit; text-align: left; color: var(--text); background: var(--panel); border: 0; border-top: 2px solid var(--edge); }
+.list { overflow: hidden; background: var(--panel); border: var(--p-bw) solid var(--edge); border-radius: var(--p-r); }
+.row { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 70px; padding: 9px 14px; font: inherit; text-align: left; color: var(--text); background: var(--panel); border: 0; border-top: var(--p-bw) solid var(--edge); }
 .row:first-child { border-top: 0; }
 .row:active, .cat:active { background: var(--surface-hover); }
 .row.tight { min-height: 64px; }
 .text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
 .text b { font-size: 16px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .chev { flex: none; font-size: 22px; font-weight: 800; }
-.meter { display: block; height: 12px; overflow: hidden; background: var(--panel); border: 2px solid var(--edge); border-radius: 4px; }
-.meter i { display: block; height: 100%; background: var(--tint-drain); border-right: 2px solid var(--edge); }
-.cats { display: grid; grid-template-columns: repeat(3, 1fr); overflow: hidden; background: var(--panel); border: 2px solid var(--edge); border-radius: 8px; }
-.cat { display: flex; flex-direction: column; align-items: center; gap: 5px; padding: 9px 4px 8px; font: inherit; color: var(--text); background: var(--panel); border: 0; border-right: 2px solid var(--edge); border-bottom: 2px solid var(--edge); }
+.meter { display: block; height: 12px; overflow: hidden; background: var(--panel); border: var(--p-bw) solid var(--edge); border-radius: 4px; }
+.meter i { display: block; height: 100%; background: var(--tint-drain); border-right: var(--p-bw) solid var(--edge); }
+.cats { display: grid; grid-template-columns: repeat(3, 1fr); overflow: hidden; background: var(--panel); border: var(--p-bw) solid var(--edge); border-radius: var(--p-r); }
+.cat { display: flex; flex-direction: column; align-items: center; gap: 5px; padding: 9px 4px 8px; font: inherit; color: var(--text); background: var(--panel); border: 0; border-right: var(--p-bw) solid var(--edge); border-bottom: var(--p-bw) solid var(--edge); }
 .cat:nth-child(3n) { border-right: 0; }
 .cat:nth-child(n + 4) { border-bottom: 0; }
 .cat b { font-size: 14px; }
@@ -216,8 +216,8 @@ button.option:active { background: var(--surface-hover); }
 .gh { display: flex; align-items: baseline; justify-content: space-between; }
 .found .row { border-top-style: dashed; }
 .found .row:first-child { border-top: 0; }
-.addpill { flex: none; display: grid; place-items: center; height: 40px; padding: 0 14px; font-size: 15px; font-weight: 800; background: var(--panel); border: 2px solid var(--edge); border-radius: 8px; box-shadow: 3px 3px 0 var(--edge); }
-.conn { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; height: 52px; padding: 0 12px 0 8px; overflow: hidden; font: inherit; font-size: 15px; font-weight: 800; white-space: nowrap; color: var(--text); background: var(--panel); border: 2px solid var(--edge); border-radius: 8px; box-shadow: 3px 3px 0 var(--edge); }
+.addpill { flex: none; display: grid; place-items: center; height: 40px; padding: 0 14px; font-size: 15px; font-weight: 800; background: var(--panel); border: var(--p-bw) solid var(--edge); border-radius: var(--p-r); box-shadow: var(--p-lift); }
+.conn { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; height: 52px; padding: 0 12px 0 8px; overflow: hidden; font: inherit; font-size: 15px; font-weight: 800; white-space: nowrap; color: var(--text); background: var(--panel); border: var(--p-bw) solid var(--edge); border-radius: var(--p-r); box-shadow: var(--p-lift); }
 .conn.add { flex: none; justify-content: center; padding: 0 14px; }
-.conn:active { transform: translate(3px, 3px); box-shadow: none; }
+.conn:active { transform: var(--p-press); box-shadow: none; }
 </style>

@@ -13,7 +13,7 @@ defineProps<{ label: string }>();
 <style scoped>
 .loadbar {
   position: relative; display: block; width: 100%; height: 12px; box-sizing: border-box; overflow: hidden;
-  background: var(--panel); border: 2px solid var(--edge); border-radius: 3px;
+  background: var(--panel); border: var(--p-bw) solid var(--edge); border-radius: 3px;
 }
 /* A third of the bar wide; 333% of its own width carries it clean off the
    far end, since translate percentages are of the block, not the bar. */

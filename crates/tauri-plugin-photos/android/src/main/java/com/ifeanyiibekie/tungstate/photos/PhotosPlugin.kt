@@ -19,6 +19,7 @@ import android.webkit.MimeTypeMap
 import android.graphics.Bitmap
 import android.net.wifi.WifiManager
 import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import app.tauri.PermissionState
 import app.tauri.annotation.ActivityCallback
@@ -41,6 +42,11 @@ class Filter {
   var kind: String = "all"
   /** Only what is older than this many days; zero means everything. */
   var olderThanDays: Int = 0
+}
+
+@InvokeArg
+class BarsArgs {
+  var dark: Boolean = false
 }
 
 @InvokeArg
@@ -601,6 +607,20 @@ class PhotosPlugin(private val activity: Activity) : Plugin(activity) {
       invoke.resolve()
     } catch (e: Exception) {
       invoke.reject(e.message ?: "could not listen for servers")
+    }
+  }
+
+  /** Light or dark icons in the status and navigation bars, to read on the
+   *  theme the app wears: it can differ from the system's. */
+  @Command
+  fun bars(invoke: Invoke) {
+    val args = invoke.parseArgs(BarsArgs::class.java)
+    activity.runOnUiThread {
+      WindowCompat.getInsetsController(activity.window, activity.window.decorView).apply {
+        isAppearanceLightStatusBars = !args.dark
+        isAppearanceLightNavigationBars = !args.dark
+      }
+      invoke.resolve()
     }
   }
 

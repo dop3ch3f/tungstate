@@ -46,7 +46,7 @@ const TABS = isAndroid() ? ALL : ALL.filter((t) => t.id !== "dupes" && t.id !== 
   display: flex;
   gap: 2px;
   padding: 8px 6px 6px;
-  border-top: 2px solid var(--edge);
+  border-top: var(--p-bw) solid var(--edge);
   background: var(--rail);
 }
 .tab {
@@ -67,8 +67,8 @@ const TABS = isAndroid() ? ALL : ALL.filter((t) => t.id !== "dupes" && t.id !== 
   white-space: nowrap;
   color: var(--text);
   background: none;
-  border: 2px solid transparent;
-  border-radius: 8px;
+  border: var(--p-bw) solid transparent;
+  border-radius: var(--p-r);
 }
 .tab[aria-current="page"] { background: var(--panel); border-color: var(--edge); box-shadow: var(--lift); font-weight: 800; }
 .tab :deep(.tile) { border-width: 1.5px; }

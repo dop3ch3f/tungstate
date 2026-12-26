@@ -191,6 +191,14 @@ for (const file of walk(SRC)) {
     }
   }
 
+  // 2b. a literal colour outside the tokens. It looks right in the theme it
+  //     was written in and wrong in every other one.
+  if (!file.endsWith("tokens.css")) {
+    for (const m of css.matchAll(/#[0-9a-fA-F]{3,8}\b/g)) {
+      fail(file, lineOf(text, text.indexOf(m[0])), "literal-colour", `${m[0]} is a literal colour; use a token`);
+    }
+  }
+
   if (!isVue) continue;
   const tpl = templateOf(text);
   if (tpl === null) continue;

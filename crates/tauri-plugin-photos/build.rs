@@ -10,6 +10,7 @@ const COMMANDS: &[&str] = &[
     "share",
     "open",
     "visit",
+    "bars",
     "insets",
     "media_info",
 ];

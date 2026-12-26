@@ -13,6 +13,8 @@ import { standingLine } from "../lib/unlock";
 import { useFreeUp } from "../state/useFreeUp";
 import { useUnlock } from "../state/useUnlock";
 import { useWindows } from "../state/useWindows";
+import { useTheme } from "../../state/useTheme";
+import { LOOKS, TONES } from "../../lib/theme";
 import PRow from "../ui/PRow.vue";
 import PScreen from "../ui/PScreen.vue";
 import PTile from "../ui/PTile.vue";
@@ -23,6 +25,8 @@ const conns = useConnections();
 const run = useFreeUp();
 const w = useWindows();
 const unlock = useUnlock();
+const theme = useTheme();
+const SWATCH = { retro: "sw-retro", paper: "sw-paper" } as const;
 
 const version = ref<string | null>(null);
 let clock: ReturnType<typeof setInterval> | undefined;
@@ -66,6 +70,35 @@ async function visit(url: string) {
       <PRow title="Connections" :sub="connectionsLine" chevron @press="nav.go('connections')">
         <template #lead><PTile art="connections" tint="var(--tint-connections)" light :size="40" /></template>
       </PRow>
+    </div>
+
+    <h2>Look</h2>
+    <div class="list" role="radiogroup" aria-label="Look">
+      <button
+        v-for="l in LOOKS"
+        :key="l.id"
+        class="pick"
+        role="radio"
+        :aria-checked="theme.pick.value.look === l.id"
+        @click="theme.set({ ...theme.pick.value, look: l.id })"
+      >
+        <span class="swatch" :class="SWATCH[l.id]" aria-hidden="true"><i>Aa</i><i>Aa</i></span>
+        <span class="text"><b>{{ l.label }}</b><span class="sub">{{ l.note }}</span></span>
+        <span class="radio" :class="{ on: theme.pick.value.look === l.id }" aria-hidden="true"></span>
+      </button>
+      <div class="pad tones">
+        <div class="seg" role="radiogroup" aria-label="Light or dark">
+          <button
+            v-for="t in TONES"
+            :key="t.id"
+            role="radio"
+            :class="{ on: theme.pick.value.tone === t.id }"
+            :aria-checked="theme.pick.value.tone === t.id"
+            @click="theme.set({ ...theme.pick.value, tone: t.id })"
+          >{{ t.label }}</button>
+        </div>
+        <p v-if="theme.pick.value.tone === 'system'" class="says">Light or dark with your phone</p>
+      </div>
     </div>
 
     <h2>Free up</h2>
@@ -118,21 +151,36 @@ async function visit(url: string) {
 
 <style scoped>
 h2 { margin: 20px 0 8px; font-size: 15px; font-weight: 800; }
-.list { overflow: hidden; background: var(--panel); border: 2px solid var(--edge); border-radius: 8px; }
+.list { overflow: hidden; background: var(--panel); border: var(--p-bw) solid var(--edge); border-radius: var(--p-r); }
 .pad { display: flex; flex-direction: column; gap: 10px; padding: 14px; }
 .label { font-size: 16px; }
-.seg { display: flex; overflow: hidden; background: var(--panel); border: 2px solid var(--edge); border-radius: 8px; }
-.seg button { flex: 1; min-height: 48px; font: inherit; font-size: 15px; font-weight: 700; color: var(--text); background: none; border: 0; border-right: 2px solid var(--edge); }
+.seg { display: flex; overflow: hidden; background: var(--panel); border: var(--p-bw) solid var(--edge); border-radius: var(--p-r); }
+.seg button { flex: 1; min-height: 48px; font: inherit; font-size: 15px; font-weight: 700; color: var(--text); background: none; border: 0; border-right: var(--p-bw) solid var(--edge); }
 .seg button:last-child { border-right: 0; }
-.seg button.on { color: var(--panel); background: var(--edge); }
+.seg button.on { color: var(--p-on-ink); background: var(--p-on); }
 .says { margin: 0 2px; font-size: 14px; line-height: 1.4; color: var(--text-quiet); }
+.pick { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 68px; padding: 10px 14px; font: inherit; text-align: left; color: var(--text); background: var(--panel); border: 0; border-bottom: var(--p-bw) solid var(--rule); }
+.pick:active { background: var(--surface-hover); }
+.radio { position: relative; flex: none; width: 26px; height: 26px; background: var(--panel); border: 2px solid var(--p-box); border-radius: 99px; }
+.radio.on::after { content: ""; position: absolute; inset: 4px; border-radius: 99px; background: var(--text); }
+/* Each look in miniature, its day and its night side by side, in its own
+   shapes: retro's outline and square corners, paper's hairline and curve. */
+.swatch { flex: none; display: flex; width: 56px; height: 40px; overflow: hidden; }
+.swatch i { flex: 1; display: grid; place-items: center; font-size: 13px; font-style: normal; font-weight: 800; }
+.sw-retro { border: 2px solid var(--swatch-retro-ink); border-radius: 6px; }
+.sw-retro i:first-child { color: var(--swatch-retro-ink); background: var(--swatch-retro-desk); }
+.sw-retro i:last-child { color: var(--swatch-retro-dark-ink); background: var(--swatch-retro-dark-desk); }
+.sw-paper { border: 1px solid var(--edge-strong); border-radius: 12px; }
+.sw-paper i:first-child { color: var(--swatch-paper-ink); background: var(--swatch-paper-desk); }
+.sw-paper i:last-child { color: var(--swatch-graphite-ink); background: var(--swatch-graphite-desk); }
+.tones { gap: 8px; }
 .switchrow { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 64px; padding: 12px 14px; font: inherit; text-align: left; color: var(--text); background: var(--panel); border: 0; }
 .switchrow:active { background: var(--surface-hover); }
 .text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .text b { font-size: 16px; }
 .sub { font-size: 14px; color: var(--text-quiet); }
 /* The desktop Toggle's shape at thumb size: an outlined slot, the knob slides. */
-.switch { flex: none; position: relative; width: 52px; height: 30px; background: var(--surface-raised, var(--panel)); border: 2px solid var(--edge); border-radius: 999px; box-shadow: var(--lift); }
+.switch { flex: none; position: relative; width: 52px; height: 30px; background: var(--surface-raised, var(--panel)); border: 2px solid var(--p-box); border-radius: 999px; box-shadow: var(--lift); }
 .switch i { position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; background: var(--text); border-radius: 50%; transition: transform 0.12s ease; }
 /* Files' own colour: this is a Files setting. */
 .switch.on { background: var(--tint-home); }

@@ -212,8 +212,8 @@ h2:first-of-type { margin-top: 0; }
 .line { margin: 0 2px 12px; font-size: 15px; line-height: 1.4; color: var(--text-quiet); }
 .note { margin-top: 12px; }
 .good { color: var(--ok); font-weight: 700; }
-.list { overflow: hidden; background: var(--panel); border: 2px solid var(--edge); border-radius: 8px; }
-.row { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-top: 2px solid var(--edge); }
+.list { overflow: hidden; background: var(--panel); border: var(--p-bw) solid var(--edge); border-radius: var(--p-r); }
+.row { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-top: var(--p-bw) solid var(--edge); }
 .row:first-child { border-top: 0; }
 .row.tight { min-height: 52px; padding: 8px 14px; }
 .text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
@@ -221,10 +221,10 @@ h2:first-of-type { margin-top: 0; }
 .quiet { font-size: 14px; color: var(--text-quiet); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .num { flex: none; font-size: 16px; font-weight: 800; }
 .pick .text b { white-space: normal; }
-.pick { display: flex; align-items: flex-start; gap: 12px; width: 100%; padding: 12px 14px; font: inherit; text-align: left; color: var(--text); background: var(--panel); border: 0; border-top: 2px solid var(--edge); }
+.pick { display: flex; align-items: flex-start; gap: 12px; width: 100%; padding: 12px 14px; font: inherit; text-align: left; color: var(--text); background: var(--panel); border: 0; border-top: var(--p-bw) solid var(--edge); }
 .pick:first-child { border-top: 0; }
 .pick.on { background: var(--surface-hover); }
-.radio { position: relative; flex: none; width: 26px; height: 26px; margin-top: 2px; background: var(--panel); border: 2px solid var(--edge); border-radius: 99px; }
+.radio { position: relative; flex: none; width: 26px; height: 26px; margin-top: 2px; background: var(--panel); border: 2px solid var(--p-box); border-radius: 99px; }
 .radio.on::after { content: ""; position: absolute; inset: 4px; border-radius: 99px; background: var(--tint-folder); }
 .pair { display: flex; gap: 12px; }
 .pair > * { flex: 1; }

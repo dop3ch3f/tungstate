@@ -213,6 +213,8 @@ export const phone = {
   open: (path: string) => invoke<void>("plugin:photos|open", { path }),
   /** Opens an https page in the phone's browser. */
   visit: (url: string) => invoke<void>("plugin:photos|visit", { url }),
+  /** Dark or light status bar icons, for the theme the app wears. */
+  bars: (dark: boolean) => invoke<void>("plugin:photos|bars", { dark }),
   /** How much of the screen the status and navigation bars cover. */
   insets: () => invoke<T.Insets>("plugin:photos|insets"),
   /** Size, length and codecs of a photo, video or song on this phone. */

@@ -164,12 +164,12 @@ function done() {
 .centre .quiet { margin-top: 8px; }
 .lead { margin: -8px 0 0; }
 .blocks { display: grid; grid-template-columns: repeat(20, 1fr); gap: 3px; height: 34px; }
-.blocks i { border: 2px solid var(--edge); border-radius: 3px; background: var(--panel); }
+.blocks i { border: var(--p-bw) solid var(--edge); border-radius: 3px; background: var(--panel); }
 .blocks i.on { background: var(--tint-drain); }
-.note { padding: 14px 16px; font-size: 16px; line-height: 1.4; color: var(--warn-ink); background: var(--warn-bar); border: 2px solid var(--edge); border-radius: 8px; }
+.note { padding: 14px 16px; font-size: 16px; line-height: 1.4; color: var(--warn-ink); background: var(--warn-bar); border: var(--p-bw) solid var(--edge); border-radius: var(--p-r); }
 .wait { margin-top: 8px; font-size: 20px; font-weight: 800; }
 .plain { color: var(--text); background: var(--panel); }
-.box { padding: 16px; background: var(--panel); border: 2px solid var(--edge); border-radius: 8px; }
+.box { padding: 16px; background: var(--panel); border: var(--p-bw) solid var(--edge); border-radius: var(--p-r); }
 .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
 .col { display: flex; flex-direction: column; gap: 12px; }
 </style>

@@ -39,10 +39,10 @@ const line = computed(() => {
 </template>
 
 <style scoped>
-.clip { flex: none; display: flex; align-items: center; gap: 10px; margin: 0 12px 10px; padding: 8px; background: var(--panel); border: 2px solid var(--edge); border-radius: 10px; box-shadow: 4px 4px 0 var(--edge); }
+.clip { flex: none; display: flex; align-items: center; gap: 10px; margin: 0 12px 10px; padding: 8px; background: var(--panel); border: var(--p-bw) solid var(--edge); border-radius: 10px; box-shadow: var(--p-lift-lg); }
 .grow { flex: 1; min-width: 0; }
 b { display: block; font-size: 15px; }
 .quiet { font-size: 13px; color: var(--text-quiet); }
-.cancel { flex: none; width: 44px; height: 44px; font: inherit; font-size: 20px; font-weight: 900; color: var(--text); background: var(--panel); border: 2px solid var(--edge); border-radius: 8px; }
+.cancel { flex: none; width: 44px; height: 44px; font: inherit; font-size: 20px; font-weight: 900; color: var(--text); background: var(--panel); border: var(--p-bw) solid var(--edge); border-radius: var(--p-r); }
 .paste-here { width: auto; min-height: 48px; flex: none; font-size: 16px; white-space: nowrap; }
 </style>

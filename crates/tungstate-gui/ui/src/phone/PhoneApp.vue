@@ -185,7 +185,7 @@ async function identical(remove: boolean) {
 .foot { flex: none; padding-bottom: var(--bottom); background: var(--rail); }
 /* With the tabs away, the gesture bar still needs its room below. */
 .inset { flex: none; height: var(--bottom); background: var(--panel); }
-.toast { position: fixed; left: 50%; bottom: calc(var(--bottom) + 90px); z-index: 9; transform: translateX(-50%); margin: 0; padding: 10px 16px; font-size: 15px; font-weight: 700; white-space: nowrap; color: var(--panel); background: var(--edge); border-radius: 8px; }
+.toast { position: fixed; left: 50%; bottom: calc(var(--bottom) + 90px); z-index: 9; transform: translateX(-50%); margin: 0; padding: 10px 16px; font-size: 15px; font-weight: 700; white-space: nowrap; color: var(--p-on-ink); background: var(--p-on); border-radius: var(--p-r); }
 .all { display: flex; align-items: center; gap: 10px; min-height: 44px; font-size: 16px; font-weight: 700; }
 .all input { width: 24px; height: 24px; }
 </style>

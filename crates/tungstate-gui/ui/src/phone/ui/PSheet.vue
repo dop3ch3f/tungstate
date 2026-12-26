@@ -26,9 +26,9 @@ useBack(() => (emit("close"), true));
   display: flex; flex-direction: column; gap: 12px;
   /* Clear of the home bar on iPhone and the gesture bar on Android. */
   padding: 10px 20px calc(env(safe-area-inset-bottom, 0px) + 22px);
-  background: var(--panel); border-top: 2px solid var(--edge); border-radius: 16px 16px 0 0;
+  background: var(--panel); border-top: var(--p-bw) solid var(--edge); border-radius: 16px 16px 0 0;
 }
-.grab { width: 44px; height: 5px; margin: 0 auto 2px; border-radius: 3px; background: var(--edge); }
+.grab { width: 44px; height: 5px; margin: 0 auto 2px; border-radius: 3px; background: var(--edge-strong); }
 h3 { margin: 0; font-size: 24px; font-weight: 800; }
 .says { margin: -4px 0 4px; font-size: 15px; line-height: 1.4; color: var(--text-quiet); }
 </style>

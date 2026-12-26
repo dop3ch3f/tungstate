@@ -48,7 +48,7 @@ async function resume(r: InterruptedRun) {
 </template>
 
 <style scoped>
-.resume { display: flex; flex-direction: column; gap: 12px; margin: 0 0 14px; padding: 12px; background: var(--panel); border: 2px solid var(--edge); border-radius: 8px; box-shadow: 4px 4px 0 var(--edge); }
+.resume { display: flex; flex-direction: column; gap: 12px; margin: 0 0 14px; padding: 12px; background: var(--panel); border: var(--p-bw) solid var(--edge); border-radius: var(--p-r); box-shadow: var(--p-lift-lg); }
 .top { display: flex; gap: 12px; align-items: flex-start; }
 .words { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
 b { font-size: 16px; line-height: 1.3; }

@@ -2283,10 +2283,10 @@
           "markdownDescription": "Denies the save command without any pre-configured scope."
         },
         {
-          "description": "Read what is in the photo library and on shared storage, and ask for access to both.\n#### This default permission set includes:\n\n- `allow-access`\n- `allow-ask`\n- `allow-summary`\n- `allow-files-access`\n- `allow-ask-files`\n- `allow-categories`\n- `allow-category-files`\n- `allow-share`\n- `allow-open`\n- `allow-visit`\n- `allow-insets`\n- `allow-media-info`",
+          "description": "Read what is in the photo library and on shared storage, and ask for access to both.\n#### This default permission set includes:\n\n- `allow-access`\n- `allow-ask`\n- `allow-summary`\n- `allow-files-access`\n- `allow-ask-files`\n- `allow-categories`\n- `allow-category-files`\n- `allow-share`\n- `allow-open`\n- `allow-visit`\n- `allow-bars`\n- `allow-insets`\n- `allow-media-info`",
           "type": "string",
           "const": "photos:default",
-          "markdownDescription": "Read what is in the photo library and on shared storage, and ask for access to both.\n#### This default permission set includes:\n\n- `allow-access`\n- `allow-ask`\n- `allow-summary`\n- `allow-files-access`\n- `allow-ask-files`\n- `allow-categories`\n- `allow-category-files`\n- `allow-share`\n- `allow-open`\n- `allow-visit`\n- `allow-insets`\n- `allow-media-info`"
+          "markdownDescription": "Read what is in the photo library and on shared storage, and ask for access to both.\n#### This default permission set includes:\n\n- `allow-access`\n- `allow-ask`\n- `allow-summary`\n- `allow-files-access`\n- `allow-ask-files`\n- `allow-categories`\n- `allow-category-files`\n- `allow-share`\n- `allow-open`\n- `allow-visit`\n- `allow-bars`\n- `allow-insets`\n- `allow-media-info`"
         },
         {
           "description": "Enables the access command without any pre-configured scope.",
@@ -2305,6 +2305,12 @@
           "type": "string",
           "const": "photos:allow-ask-files",
           "markdownDescription": "Enables the ask_files command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the bars command without any pre-configured scope.",
+          "type": "string",
+          "const": "photos:allow-bars",
+          "markdownDescription": "Enables the bars command without any pre-configured scope."
         },
         {
           "description": "Enables the categories command without any pre-configured scope.",
@@ -2377,6 +2383,12 @@
           "type": "string",
           "const": "photos:deny-ask-files",
           "markdownDescription": "Denies the ask_files command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the bars command without any pre-configured scope.",
+          "type": "string",
+          "const": "photos:deny-bars",
+          "markdownDescription": "Denies the bars command without any pre-configured scope."
         },
         {
           "description": "Denies the categories command without any pre-configured scope.",

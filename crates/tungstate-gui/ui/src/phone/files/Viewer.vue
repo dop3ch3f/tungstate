@@ -131,25 +131,25 @@ const transform = computed(() => `translate(${pan.value.x}px, ${pan.value.y}px) 
 </template>
 
 <style scoped>
-/* The retro dark desk with cream outlines, whatever the theme: a photo reads
-   best on dark, and the cream keeps it tungstate's. */
+/* Dark in every theme, light or not: a photo reads best on dark. Each look
+   sets its own dark in the tokens. */
 .viewer {
   position: fixed; inset: 0; z-index: 4; display: flex; flex-direction: column;
-  background: #23221e; color: #ece8d8;
+  background: var(--viewer-bg); color: var(--viewer-ink);
 }
 .top { flex: none; display: flex; align-items: center; gap: 6px; padding: 6px 16px 10px; }
-.back { width: 44px; height: 44px; flex: none; font: inherit; font-size: 30px; font-weight: 800; color: #ece8d8; background: none; border: 0; }
+.back { width: 44px; height: 44px; flex: none; font: inherit; font-size: 30px; font-weight: 800; color: var(--viewer-ink); background: none; border: 0; }
 .grow { flex: 1; min-width: 0; }
 .top b { display: block; font-size: 17px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.top span { font-size: 14px; color: #b9b4a2; }
-.stage { position: relative; flex: 1; min-height: 0; display: grid; place-items: center; overflow: hidden; touch-action: none; border-top: 2px solid #c9c4b0; border-bottom: 2px solid #c9c4b0; }
+.top span { font-size: 14px; color: var(--viewer-quiet); }
+.stage { position: relative; flex: 1; min-height: 0; display: grid; place-items: center; overflow: hidden; touch-action: none; border-top: var(--p-bw) solid var(--viewer-line); border-bottom: var(--p-bw) solid var(--viewer-line); }
 .stage img { max-width: 100%; max-height: 100%; object-fit: contain; opacity: 0; transition: opacity 0.12s; user-select: none; -webkit-user-drag: none; }
 .stage img.on { opacity: 1; }
 .ahead { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
 /* The load bar in the viewer's own dark colours. */
-.wait { position: absolute; width: 132px; --panel: #23221e; --edge: #ece8d8; }
-.trouble { position: absolute; margin: 0 24px; font-size: 15px; line-height: 1.4; text-align: center; color: #b9b4a2; }
+.wait { position: absolute; width: 132px; --panel: var(--viewer-bg); --edge: var(--viewer-ink); }
+.trouble { position: absolute; margin: 0 24px; font-size: 15px; line-height: 1.4; text-align: center; color: var(--viewer-quiet); }
 .acts { flex: none; display: flex; padding: 8px 6px 6px; }
-.acts button { flex: 1; height: 58px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; font: inherit; font-size: 12px; font-weight: 700; color: #ece8d8; background: none; border: 0; }
-.acts .bad { color: #ff7a7a; }
+.acts button { flex: 1; height: 58px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; font: inherit; font-size: 12px; font-weight: 700; color: var(--viewer-ink); background: none; border: 0; }
+.acts .bad { color: var(--viewer-bad); }
 </style>

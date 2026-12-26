@@ -27,9 +27,9 @@ const pct = computed(() => (ended.value ? 100 : n.value.total ? Math.round((n.va
 </template>
 
 <style scoped>
-.moving { position: relative; overflow: hidden; display: flex; align-items: center; gap: 8px; width: calc(100% - 24px); min-height: 48px; margin: 0 12px 8px; padding: 0 14px; font: inherit; font-size: 15px; font-weight: 800; color: #ffffff; background: var(--tint-drain); border: 2px solid var(--edge); border-radius: 8px; box-shadow: 3px 3px 0 var(--edge); }
+.moving { position: relative; overflow: hidden; display: flex; align-items: center; gap: 8px; width: calc(100% - 24px); min-height: 48px; margin: 0 12px 8px; padding: 0 14px; font: inherit; font-size: 15px; font-weight: 800; color: var(--tint-ink); background: var(--tint-drain); border: var(--p-bw) solid var(--edge); border-radius: var(--p-r); box-shadow: var(--p-lift); }
 /* How far, as a darker band under the words. */
-.fill { position: absolute; inset: 0 auto 0 0; background: color-mix(in srgb, #000000 22%, transparent); transition: width 0.3s ease-out; }
+.fill { position: absolute; inset: 0 auto 0 0; background: var(--shade); transition: width 0.3s ease-out; }
 .arrows, .grow, .chev { position: relative; }
 .arrows { display: flex; font-size: 20px; letter-spacing: -3px; }
 .arrows i { font-style: normal; opacity: 0.35; animation: lit 0.9s steps(1) infinite; }

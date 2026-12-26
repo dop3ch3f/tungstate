@@ -58,13 +58,13 @@ const badge = computed(() => {
 </template>
 
 <style scoped>
-.thumb { position: relative; flex: none; display: grid; place-items: center; overflow: hidden; border-radius: 6px; }
-.thumb.fill { width: 100%; aspect-ratio: 1; border: 2px solid var(--edge); background: var(--panel); box-shadow: 3px 3px 0 var(--edge); }
+.thumb { position: relative; flex: none; display: grid; place-items: center; overflow: hidden; border-radius: var(--p-r-sm); }
+.thumb.fill { width: 100%; aspect-ratio: 1; border: var(--p-bw) solid var(--edge); background: var(--panel); box-shadow: var(--p-lift); }
 .thumb.fill .mark { border: 0; border-radius: 0; width: 100% !important; height: 100% !important; }
-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; border: 2px solid var(--edge); border-radius: 6px; }
+img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; border: var(--p-bw) solid var(--edge); border-radius: var(--p-r-sm); }
 .fill img { border: 0; border-radius: 0; }
 img.on { opacity: 1; }
-.badge { position: absolute; right: 3px; bottom: 3px; padding: 0 4px; font-size: 9px; font-weight: 800; line-height: 14px; letter-spacing: 0.02em; color: #fdfdf8; background: #151515; border-radius: 3px; }
+.badge { position: absolute; right: 3px; bottom: 3px; padding: 0 4px; font-size: 9px; font-weight: 800; line-height: 14px; letter-spacing: 0.02em; color: var(--badge-ink); background: var(--badge); border-radius: 3px; }
 .fill .badge { right: 6px; bottom: 6px; font-size: 11px; line-height: 16px; padding: 0 5px; }
-.play { position: absolute; left: 4px; bottom: 4px; padding: 0 5px; font-size: 10px; line-height: 16px; color: #fdfdf8; background: #151515; border-radius: 3px; }
+.play { position: absolute; left: 4px; bottom: 4px; padding: 0 5px; font-size: 10px; line-height: 16px; color: var(--badge-ink); background: var(--badge); border-radius: 3px; }
 </style>

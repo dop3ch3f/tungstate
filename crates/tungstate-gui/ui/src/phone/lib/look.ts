@@ -30,7 +30,7 @@ const ART: Record<string, Art> = {
 
 type Named = { is_dir: boolean; name: string };
 
-export const tintOf = (e: Named): string => TINT[kind(e)] ?? "#a5a79d";
+export const tintOf = (e: Named): string => TINT[kind(e)] ?? "var(--tint-plain)";
 export const artOf = (e: Named): Art => ART[kind(e)] ?? "file";
 
 /** The category tiles, in the approved order, with their marks and colours. */
@@ -53,7 +53,7 @@ export interface Look {
 
 export const HOME_LOOK: Look = { art: "home", tint: "var(--tint-home)", light: false };
 export const PHONE_LOOK: Look = { art: "phone", tint: "var(--tint-home)", light: false };
-export const CARD_LOOK: Look = { art: "sd", tint: "#a5a79d", light: false };
+export const CARD_LOOK: Look = { art: "sd", tint: "var(--tint-plain)", light: false };
 
 /** Each kind of connection in a desktop section colour of its own, so two
  *  tabs showing a "Photos" on different places are told apart at a glance. */

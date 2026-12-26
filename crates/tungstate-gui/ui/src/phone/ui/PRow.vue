@@ -30,7 +30,7 @@ defineEmits<{ press: [] }>();
   color: var(--text);
   background: var(--panel);
   border: 0;
-  border-top: 2px solid var(--edge);
+  border-top: var(--p-bw) solid var(--edge);
 }
 .row:first-child { border-top: 0; }
 button.row:active { background: var(--surface-hover); }

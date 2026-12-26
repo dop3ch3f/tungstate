@@ -65,9 +65,9 @@ watch([w.active, () => w.wins.value.length], () => void nextTick(() => {
 
 <style scoped>
 .tabs { flex: none; display: flex; align-items: center; gap: 6px; padding: 4px 12px 8px; overflow-x: auto; white-space: nowrap; scrollbar-width: none; }
-.tab { flex: none; display: flex; align-items: center; max-width: 188px; height: 48px; background: var(--rail); border: 2px solid var(--edge); border-radius: 8px; }
+.tab { flex: none; display: flex; align-items: center; max-width: 188px; height: 48px; background: var(--rail); border: var(--p-bw) solid var(--edge); border-radius: var(--p-r); }
 /* The current tab, the way the current bottom tab is shown. */
-.tab:has(> [aria-selected="true"]) { background: var(--panel); box-shadow: 3px 3px 0 var(--edge); }
+.tab:has(> [aria-selected="true"]) { background: var(--panel); box-shadow: var(--p-lift); }
 .pick { display: flex; align-items: center; gap: 8px; min-width: 0; height: 100%; padding: 0 12px 0 8px; font: inherit; text-align: left; color: var(--text); background: none; border: 0; }
 .pick[aria-selected="true"] { padding-right: 4px; }
 .pick :deep(.tile) { border-width: 1.5px; border-radius: 5px; }
@@ -77,6 +77,6 @@ watch([w.active, () => w.wins.value.length], () => void nextTick(() => {
 .pick[aria-selected="true"] b { font-weight: 800; }
 .words small { font-size: 12px; font-weight: 600; color: var(--text-quiet); }
 .x { flex: none; width: 34px; height: 100%; font: inherit; font-size: 13px; font-weight: 900; color: var(--text); background: none; border: 0; }
-.add { flex: none; width: 48px; height: 48px; font: inherit; font-size: 22px; font-weight: 800; color: var(--text); background: var(--panel); border: 2px solid var(--edge); border-radius: 8px; }
+.add { flex: none; width: 48px; height: 48px; font: inherit; font-size: 22px; font-weight: 800; color: var(--text); background: var(--panel); border: var(--p-bw) solid var(--edge); border-radius: var(--p-r); }
 .add:disabled { opacity: 0.4; }
 </style>

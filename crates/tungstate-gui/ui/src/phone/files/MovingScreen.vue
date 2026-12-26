@@ -228,25 +228,25 @@ h1 { margin: 0; font-size: 28px; line-height: 1.08; font-weight: 800; letter-spa
 .big { font-size: 40px; font-weight: 800; letter-spacing: -1px; line-height: 1; font-variant-numeric: tabular-nums; }
 .of { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .blocks { display: grid; grid-template-columns: repeat(20, 1fr); gap: 3px; height: 26px; }
-.blocks i { border: 2px solid var(--edge); border-radius: 3px; background: var(--panel); }
+.blocks i { border: var(--p-bw) solid var(--edge); border-radius: 3px; background: var(--panel); }
 .blocks i.on { background: var(--tint-drain); }
 /* The next block to fill blinks, in whole steps like the pixels. */
 .blocks i.lead { animation: blink 1s steps(1) infinite; }
 @keyframes blink { 50% { background: var(--tint-drain); } }
 /* Not a failure: nothing is lost, it is only waiting. The warning bar's yellow. */
-.waiting { margin: 0; padding: 10px 12px; font-size: 15px; line-height: 1.4; font-weight: 700; color: var(--warn-ink); background: var(--warn-bar); border: 2px solid var(--warn-ink); border-radius: 8px; }
+.waiting { margin: 0; padding: 10px 12px; font-size: 15px; line-height: 1.4; font-weight: 700; color: var(--warn-ink); background: var(--warn-bar); border: 2px solid var(--warn-ink); border-radius: var(--p-r); }
 .counts { display: flex; gap: 16px; overflow: hidden; white-space: nowrap; font-size: 15px; color: var(--text-quiet); font-variant-numeric: tabular-nums; }
 .counts b { font-size: 17px; font-weight: 800; color: var(--text); }
 .counts .failed b { color: var(--bad); }
 
 /* The files: one list, every line one height (LINE). */
 .list { position: relative; flex: 1; min-height: 0; display: flex; margin: 0 20px; }
-.files { flex: 1; min-width: 0; overflow-y: auto; background: var(--panel); border: 2px solid var(--edge); border-radius: 8px; }
+.files { flex: 1; min-width: 0; overflow-y: auto; background: var(--panel); border: var(--p-bw) solid var(--edge); border-radius: var(--p-r); }
 .spacer { position: relative; }
 .slice { margin: 0; padding: 0; list-style: none; will-change: transform; }
-.file { box-sizing: border-box; height: 60px; display: grid; grid-template-columns: 24px minmax(0, 1fr) auto; grid-template-rows: auto auto; align-content: center; column-gap: 10px; row-gap: 4px; padding: 0 12px; border-top: 2px solid var(--rule); }
+.file { box-sizing: border-box; height: 60px; display: grid; grid-template-columns: 24px minmax(0, 1fr) auto; grid-template-rows: auto auto; align-content: center; column-gap: 10px; row-gap: 4px; padding: 0 12px; border-top: var(--p-bw) solid var(--rule); }
 .file:first-child { border-top: 0; }
-.mark { grid-row: 1 / 3; align-self: center; width: 22px; height: 22px; display: grid; place-items: center; font-size: 13px; font-weight: 900; line-height: 1; border: 2px solid var(--edge); border-radius: 5px; }
+.mark { grid-row: 1 / 3; align-self: center; width: 22px; height: 22px; display: grid; place-items: center; font-size: 13px; font-weight: 900; line-height: 1; border: var(--p-bw) solid var(--edge); border-radius: 5px; }
 .m-waiting { border-color: var(--text-faint); }
 .m-sending { color: var(--accent-ink); background: var(--accent); }
 .m-checking { color: var(--warn-ink); background: var(--ok); }
@@ -259,13 +259,13 @@ h1 { margin: 0; font-size: 28px; line-height: 1.08; font-weight: 800; letter-spa
 .word { grid-column: 2 / -1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; color: var(--text-quiet); }
 .word.failed { color: var(--bad); font-weight: 700; }
 /* Over the list, so coming and going moves nothing. */
-.find { position: absolute; left: 50%; bottom: 12px; transform: translateX(-50%); min-height: 44px; padding: 0 18px; font: inherit; font-size: 15px; font-weight: 800; white-space: nowrap; color: var(--accent-ink); background: var(--accent); border: 2px solid var(--edge); border-radius: 8px; box-shadow: 3px 3px 0 var(--edge); }
+.find { position: absolute; left: 50%; bottom: 12px; transform: translateX(-50%); min-height: 44px; padding: 0 18px; font: inherit; font-size: 15px; font-weight: 800; white-space: nowrap; color: var(--accent-ink); background: var(--accent); border: var(--p-bw) solid var(--edge); border-radius: var(--p-r); box-shadow: var(--p-lift); }
 
 /* The file on its way. One height whatever it says, so nothing below moves. */
-.now { box-sizing: border-box; height: 86px; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-content: center; gap: 6px 10px; padding: 0 12px; background: var(--surface-raised); border: 2px solid var(--edge); border-radius: 8px; }
+.now { box-sizing: border-box; height: 86px; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-content: center; gap: 6px 10px; padding: 0 12px; background: var(--surface-raised); border: var(--p-bw) solid var(--edge); border-radius: var(--p-r); }
 .now .word { grid-column: 1; }
 .now .pc { font-size: 13px; font-weight: 800; text-align: right; font-variant-numeric: tabular-nums; }
-.bar { grid-column: 1 / -1; height: 12px; background: var(--surface); border: 2px solid var(--edge); border-radius: 3px; overflow: hidden; }
+.bar { grid-column: 1 / -1; height: 12px; background: var(--surface); border: var(--p-bw) solid var(--edge); border-radius: 3px; overflow: hidden; }
 .bar i { display: block; height: 100%; background: var(--accent); transform-origin: left; transition: transform 0.3s ease-out; }
 /* Checking reads it back from where it went: "it arrived" green, so it is
    not mistaken for a copy going backwards. */

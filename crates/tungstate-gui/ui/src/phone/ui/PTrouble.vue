@@ -40,7 +40,7 @@ const open = ref(false);
   color: var(--warn-ink);
   background: var(--alarm-bar);
   border: 2px solid var(--warn-ink);
-  border-radius: 8px;
+  border-radius: var(--p-r);
   --alert-icon: var(--warn-ink);
   --alert-knock: var(--alarm-bar);
 }
@@ -50,5 +50,5 @@ const open = ref(false);
 .says { margin: 0; font-size: 15px; line-height: 1.4; font-weight: 700; }
 .more { margin: 2px 0 -4px; padding: 6px 0; font: inherit; font-size: 14px; font-weight: 800; color: inherit; background: none; border: 0; text-decoration: underline; }
 .more[aria-expanded="true"] { text-decoration: none; }
-.detail { margin: 6px 0 0; padding: 8px 10px; font-family: ui-monospace, monospace; font-size: 12px; line-height: 1.4; overflow-wrap: anywhere; white-space: pre-wrap; color: var(--text-quiet); background: var(--panel); border: 2px solid var(--warn-ink); border-radius: 6px; -webkit-user-select: text; user-select: text; }
+.detail { margin: 6px 0 0; padding: 8px 10px; font-family: ui-monospace, monospace; font-size: 12px; line-height: 1.4; overflow-wrap: anywhere; white-space: pre-wrap; color: var(--text-quiet); background: var(--panel); border: 2px solid var(--warn-ink); border-radius: var(--p-r-sm); -webkit-user-select: text; user-select: text; }
 </style>

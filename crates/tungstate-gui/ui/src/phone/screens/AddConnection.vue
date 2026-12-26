@@ -384,15 +384,15 @@ const ftpWarning = computed(() => {
 </template>
 
 <style scoped>
-.list { background: var(--panel); border: 2px solid var(--edge); border-radius: 8px; overflow: hidden; }
-.tag { flex: none; min-width: 58px; padding: 6px 4px; text-align: center; font-size: 12px; font-weight: 800; color: #ffffff; background: var(--tint-connections); border: 2px solid var(--edge); border-radius: 6px; }
-.seg { display: flex; margin-bottom: 14px; overflow: hidden; background: var(--panel); border: 2px solid var(--edge); border-radius: 8px; }
-.seg button { flex: 1; min-height: 48px; font: inherit; font-size: 15px; font-weight: 700; color: var(--text); background: none; border: 0; border-right: 2px solid var(--edge); }
+.list { background: var(--panel); border: var(--p-bw) solid var(--edge); border-radius: var(--p-r); overflow: hidden; }
+.tag { flex: none; min-width: 58px; padding: 6px 4px; text-align: center; font-size: 12px; font-weight: 800; color: var(--tint-ink); background: var(--tint-connections); border: var(--p-bw) solid var(--edge); border-radius: var(--p-r-sm); }
+.seg { display: flex; margin-bottom: 14px; overflow: hidden; background: var(--panel); border: var(--p-bw) solid var(--edge); border-radius: var(--p-r); }
+.seg button { flex: 1; min-height: 48px; font: inherit; font-size: 15px; font-weight: 700; color: var(--text); background: none; border: 0; border-right: var(--p-bw) solid var(--edge); }
 .seg button:last-child { border-right: 0; }
-.seg button.on { color: var(--panel); background: var(--edge); }
-.fields { display: flex; flex-direction: column; background: var(--panel); border: 2px solid var(--edge); border-radius: 8px; overflow: hidden; }
+.seg button.on { color: var(--p-on-ink); background: var(--p-on); }
+.fields { display: flex; flex-direction: column; background: var(--panel); border: var(--p-bw) solid var(--edge); border-radius: var(--p-r); overflow: hidden; }
 .fields.gap { margin-top: 14px; }
-.field { display: flex; flex-direction: column; gap: 4px; padding: 10px 14px; border-top: 2px solid var(--edge); }
+.field { display: flex; flex-direction: column; gap: 4px; padding: 10px 14px; border-top: var(--p-bw) solid var(--edge); }
 .field:first-child { border-top: 0; }
 .field > span { font-size: 13px; font-weight: 800; }
 .field em { font-style: normal; font-weight: 600; color: var(--text-quiet); }
@@ -412,26 +412,26 @@ const ftpWarning = computed(() => {
 }
 .secret { display: flex; align-items: center; gap: 10px; }
 .secret input { flex: 1; }
-.show { flex: none; height: 32px; padding: 0 10px; font: inherit; font-size: 14px; font-weight: 800; color: var(--text); background: var(--panel); border: 2px solid var(--edge); border-radius: 6px; }
+.show { flex: none; height: 32px; padding: 0 10px; font: inherit; font-size: 14px; font-weight: 800; color: var(--text); background: var(--panel); border: var(--p-bw) solid var(--edge); border-radius: var(--p-r-sm); }
 .row2 { flex-direction: row; align-items: center; gap: 12px; width: 100%; font: inherit; text-align: left; color: var(--text); background: none; border-left: 0; border-right: 0; border-bottom: 0; }
 .row2 .grow { flex: 1; display: flex; flex-direction: column; gap: 2px; }
 .row2 b { font-size: 16px; }
 .row2 em { font-size: 14px; }
-.switch { position: relative; flex: none; width: 50px; height: 30px; background: var(--panel); border: 2px solid var(--edge); border-radius: 99px; }
-.switch::after { content: ""; position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 99px; background: var(--edge); }
+.switch { position: relative; flex: none; width: 50px; height: 30px; background: var(--panel); border: 2px solid var(--p-box); border-radius: 99px; }
+.switch::after { content: ""; position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 99px; background: var(--text); }
 .switch.on { background: var(--tint-dupes); }
-.switch.on::after { left: 23px; background: #ffffff; }
-.pick { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 60px; padding: 10px 14px; font: inherit; font-size: 16px; text-align: left; color: var(--text); background: var(--panel); border: 0; border-top: 2px solid var(--edge); }
+.switch.on::after { left: 23px; background: var(--tint-ink); }
+.pick { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 60px; padding: 10px 14px; font: inherit; font-size: 16px; text-align: left; color: var(--text); background: var(--panel); border: 0; border-top: var(--p-bw) solid var(--edge); }
 .pick:first-child { border-top: 0; }
 .pick.on { background: color-mix(in srgb, var(--tint-connections) 12%, var(--panel)); }
-.radio { position: relative; flex: none; width: 26px; height: 26px; background: var(--panel); border: 2px solid var(--edge); border-radius: 99px; }
+.radio { position: relative; flex: none; width: 26px; height: 26px; background: var(--panel); border: 2px solid var(--p-box); border-radius: 99px; }
 .radio.on::after { content: ""; position: absolute; inset: 4px; border-radius: 99px; background: var(--tint-connections); }
 /* The answer sits over the button, where the eye already is. */
 .line { margin: 0 2px 10px; font-size: 15px; line-height: 1.4; color: var(--text-quiet); }
 .about { margin: 14px 2px 0; font-size: 15px; line-height: 1.4; color: var(--text-quiet); }
-.note { margin: 14px 0 0; padding: 14px 16px; font-size: 15px; line-height: 1.4; background: var(--warn-bar); border: 2px solid var(--edge); border-radius: 8px; }
+.note { margin: 14px 0 0; padding: 14px 16px; font-size: 15px; line-height: 1.4; background: var(--warn-bar); border: var(--p-bw) solid var(--edge); border-radius: var(--p-r); }
 .good { color: var(--ok); font-weight: 700; }
-.trust { display: flex; flex-direction: column; gap: 10px; margin-bottom: 12px; padding: 14px 16px; background: var(--warn-bar); border: 2px solid var(--edge); border-radius: 8px; }
+.trust { display: flex; flex-direction: column; gap: 10px; margin-bottom: 12px; padding: 14px 16px; background: var(--warn-bar); border: var(--p-bw) solid var(--edge); border-radius: var(--p-r); }
 .trust b { font-size: 16px; }
 .trust p { margin: 0; font-size: 15px; line-height: 1.4; }
 .trust code { font-size: 13px; overflow-wrap: anywhere; }

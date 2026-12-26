@@ -15,6 +15,7 @@
 // `?unlock=fresh|trial|over|owned` sells the app (a build without a store key
 // sells nothing, the default); `?store=down|nothing` fails it, or finds no
 // purchase to restore.
+// `?look=paper` wears another look, `?dark` its dark side.
 // `?shop` dresses it for the store's screenshots: sample photos from shop/, a
 // NAS with a plain name, and Android's font. `?tall=N` makes the screen N high.
 
@@ -28,10 +29,11 @@ import PhoneApp from "../phone/PhoneApp.vue";
 import { usePhoneNav, type Tab } from "../phone/nav";
 import { useWindows } from "../phone/state/useWindows";
 import { useClipboard } from "../phone/state/useClipboard";
+import { useTheme } from "../state/useTheme";
+import type { LookId } from "../lib/theme";
 
 const params = new URLSearchParams(location.search);
-document.documentElement.dataset.theme = "retro";
-document.documentElement.dataset.tone = params.has("dark") ? "dark" : "light";
+useTheme().set({ look: (params.get("look") as LookId | null) ?? "retro", tone: params.has("dark") ? "dark" : "light" });
 
 const shop = params.has("shop");
 if (shop) dress();
@@ -222,7 +224,7 @@ function answer(cmd: string, a: Record<string, unknown>): unknown {
       const all = (TREE[`${SD}/DCIM/Camera`] ?? []).filter((e) => !e.is_dir).map((e) => ({ path: e.path, name: e.name, size: e.size, modifiedMs: e.modified ?? 0 })) satisfies T.StoredFile[];
       return typeof a.first === "number" ? all.slice(0, a.first) : all;
     }
-    case "plugin:photos|open": case "plugin:photos|share": case "plugin:photos|visit": return null;
+    case "plugin:photos|open": case "plugin:photos|share": case "plugin:photos|visit": case "plugin:photos|bars": return null;
     case "plugin:app|version": return "1.0.0";
     case "free_up_findings": return FINDINGS;
     case "make_folder": return `${String(a.inside)}/${String(a.called)}`;

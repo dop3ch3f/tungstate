@@ -189,7 +189,7 @@ async function land(destination: string): Promise<boolean> {
 </template>
 
 <style scoped>
-.card { display: flex; flex-direction: column; gap: 12px; padding: 18px; background: var(--panel); border: 2px solid var(--edge); border-radius: 8px; }
+.card { display: flex; flex-direction: column; gap: 12px; padding: 18px; background: var(--panel); border: var(--p-bw) solid var(--edge); border-radius: var(--p-r); }
 .card b { font-size: 19px; }
 .card p { margin: 0; font-size: 16px; line-height: 1.4; color: var(--text-quiet); }
 .line { margin: -6px 2px 12px; font-size: 15px; line-height: 1.4; color: var(--text-quiet); }
@@ -197,31 +197,31 @@ async function land(destination: string): Promise<boolean> {
 /* The chips scroll; the list/grid switch stays in reach beside them. */
 .chips { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; overflow-x: auto; scrollbar-width: none; }
 .chips > * { flex: none; }
-.chip { height: 44px; padding: 0 14px; font: inherit; font-size: 15px; font-weight: 700; white-space: nowrap; color: var(--text); background: var(--panel); border: 2px solid var(--edge); border-radius: 99px; }
-.chip.on { color: var(--panel); background: var(--edge); }
-.seg { flex: none; display: flex; margin-left: auto; overflow: hidden; background: var(--panel); border: 2px solid var(--edge); border-radius: 8px; }
-.seg button { width: 44px; height: 40px; display: grid; place-items: center; font: inherit; font-size: 15px; font-weight: 700; color: var(--text); background: none; border: 0; border-right: 2px solid var(--edge); }
+.chip { height: 44px; padding: 0 14px; font: inherit; font-size: 15px; font-weight: 700; white-space: nowrap; color: var(--text); background: var(--panel); border: var(--p-bw) solid var(--edge); border-radius: 99px; }
+.chip.on { color: var(--p-on-ink); background: var(--p-on); }
+.seg { flex: none; display: flex; margin-left: auto; overflow: hidden; background: var(--panel); border: var(--p-bw) solid var(--edge); border-radius: var(--p-r); }
+.seg button { width: 44px; height: 40px; display: grid; place-items: center; font: inherit; font-size: 15px; font-weight: 700; color: var(--text); background: none; border: 0; border-right: var(--p-bw) solid var(--edge); }
 .seg button:last-child { border-right: 0; }
-.seg button.on { color: var(--panel); background: var(--edge); }
+.seg button.on { color: var(--p-on-ink); background: var(--p-on); }
 .seg.wide { margin: 0; }
 .seg.wide button { flex: 1; width: auto; min-height: 48px; }
-.group { margin-bottom: 12px; overflow: hidden; background: var(--panel); border: 2px solid var(--edge); border-radius: 8px; }
+.group { margin-bottom: 12px; overflow: hidden; background: var(--panel); border: var(--p-bw) solid var(--edge); border-radius: var(--p-r); }
 .year { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 52px; padding: 10px 14px; font: inherit; font-size: 15px; text-align: left; color: var(--text); background: var(--rail); border: 0; }
 .grow { flex: 1; }
 .num { font-weight: 800; }
-.item { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 64px; padding: 9px 14px; font: inherit; text-align: left; color: var(--text); background: var(--panel); border: 0; border-top: 2px solid var(--edge); }
+.item { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 64px; padding: 9px 14px; font: inherit; text-align: left; color: var(--text); background: var(--panel); border: 0; border-top: var(--p-bw) solid var(--edge); }
 .text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .text b { font-size: 16px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .quiet { font-size: 14px; color: var(--text-quiet); }
-.check { width: 30px; height: 30px; flex: none; display: grid; place-items: center; font-weight: 900; color: transparent; background: var(--panel); border: 2px solid var(--edge); border-radius: 6px; }
-.check.all, .check.some { color: #ffffff; background: var(--tint-drain); }
-.grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; padding: 6px; border-top: 2px solid var(--edge); }
+.check { width: 30px; height: 30px; flex: none; display: grid; place-items: center; font-weight: 900; color: transparent; background: var(--panel); border: 2px solid var(--p-box); border-radius: var(--p-r-sm); }
+.check.all, .check.some { color: var(--tint-ink); background: var(--tint-drain); }
+.grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; padding: 6px; border-top: var(--p-bw) solid var(--edge); }
 .grid .item { position: relative; flex-direction: column; align-items: stretch; gap: 6px; min-height: 0; padding: 0; text-align: left; border: 0; background: none; }
 .detailed .item { min-height: 86px; }
 .grid .text b { font-size: 12px; }
 .grid .quiet { display: none; }
 .grid .check { position: absolute; top: 6px; left: 6px; z-index: 1; width: 26px; height: 26px; }
-.more { width: 100%; min-height: 48px; font: inherit; font-size: 15px; font-weight: 800; color: var(--text); background: var(--panel); border: 0; border-top: 2px solid var(--edge); }
+.more { width: 100%; min-height: 48px; font: inherit; font-size: 15px; font-weight: 800; color: var(--text); background: var(--panel); border: 0; border-top: var(--p-bw) solid var(--edge); }
 .label { font-size: 15px; font-weight: 800; }
 .says { margin: 0 2px; font-size: 14px; line-height: 1.4; color: var(--text-quiet); }
 </style>

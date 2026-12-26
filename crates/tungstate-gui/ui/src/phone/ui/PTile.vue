@@ -15,6 +15,6 @@ withDefaults(defineProps<{ art: Art; tint: string; light?: boolean; size?: numbe
 <style scoped>
 /* Pixels draws in currentColor. Ink on a pale kind colour, white on a dark
    section colour, as on the desktop's tiles. */
-.tile { display: grid; place-items: center; flex: none; color: #151515; border: 2px solid var(--edge); border-radius: 6px; }
-.light { color: #ffffff; }
+.tile { display: grid; place-items: center; flex: none; color: var(--tint-ink-dark); border: var(--p-bw) solid var(--edge); border-radius: var(--p-r-sm); }
+.light { color: var(--tint-ink); }
 </style>

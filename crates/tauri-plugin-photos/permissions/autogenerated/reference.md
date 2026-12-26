@@ -14,6 +14,7 @@ Read what is in the photo library and on shared storage, and ask for access to b
 - `allow-share`
 - `allow-open`
 - `allow-visit`
+- `allow-bars`
 - `allow-insets`
 - `allow-media-info`
 
@@ -100,6 +101,32 @@ Enables the ask_files command without any pre-configured scope.
 <td>
 
 Denies the ask_files command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`photos:allow-bars`
+
+</td>
+<td>
+
+Enables the bars command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`photos:deny-bars`
+
+</td>
+<td>
+
+Denies the bars command without any pre-configured scope.
 
 </td>
 </tr>

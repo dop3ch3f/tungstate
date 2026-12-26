@@ -167,6 +167,71 @@
   --ease: cubic-bezier(0.2, 0, 0.2, 1);
 }
 
+/* The phone's shapes (src/phone): retro's here, the smooth looks' below.
+   `--p-on` fills whatever is chosen: a segment, a chip, the toast. */
+:root {
+  --p-bw: 2px;
+  --p-r: 8px;
+  --p-r-sm: 6px;
+  --p-lift: 3px 3px 0 var(--edge);
+  --p-lift-lg: 4px 4px 0 var(--edge);
+  --p-press: translate(3px, 3px);
+  --p-press-lg: translate(4px, 4px);
+  --p-on: var(--edge);
+  --p-on-ink: var(--panel);
+  /* The outline of an empty tick box, radio or switch: always 2px, and dark
+     enough to find on a pale panel. */
+  --p-box: var(--edge);
+  /* Ink on a pale kind colour; white (`--tint-ink`) goes on the dark ones. */
+  --tint-ink-dark: #151515;
+  /* A tile for something with no kind or colour of its own. */
+  --tint-plain: #a5a79d;
+  /* A file ending's badge over a photo, dark on any picture. */
+  --badge: #151515;
+  --badge-ink: #fdfdf8;
+  /* How far a coloured bar has got, as a darker band. */
+  --shade: rgba(0, 0, 0, 0.22);
+  /* The photo viewer is dark in every look; this is graphite's dark. */
+  --viewer-bg: #121317;
+  --viewer-ink: #eceef2;
+  --viewer-quiet: #a4a8b3;
+  --viewer-line: #2c2e35;
+  --viewer-bad: #ff7a7a;
+}
+[data-theme="paper"], [data-theme="graphite"] {
+  --p-bw: 1px;
+  --p-r: 14px;
+  --p-r-sm: 10px;
+  --p-lift: 0 1px 2px rgba(30, 25, 15, 0.06), 0 4px 12px rgba(30, 25, 15, 0.06);
+  --p-lift-lg: 0 1px 2px rgba(30, 25, 15, 0.08), 0 8px 24px rgba(30, 25, 15, 0.1);
+  --p-press: scale(0.97);
+  --p-press-lg: scale(0.98);
+  --p-on: #1d1c1a;
+  --p-on-ink: #ffffff;
+  --p-box: #b5b2aa;
+}
+[data-theme="graphite"] {
+  --p-lift: 0 0 0 transparent;
+  --p-lift-lg: 0 0 0 transparent;
+  /* Graphite's own blue marks what is chosen, as it marks what is live. */
+  --p-on: var(--raw-fluoresce);
+  --p-on-ink: var(--raw-fluoresce-ink);
+  --p-box: #8a8c93;
+}
+/* Retro keeps its cream-outlined desk in the viewer. */
+[data-theme="retro"] {
+  --viewer-bg: #23221e;
+  --viewer-ink: #ece8d8;
+  --viewer-quiet: #b9b4a2;
+  --viewer-line: #c9c4b0;
+}
+/* After dark, what is chosen is a dark fill inside its cream outline, so the
+   brightest thing on screen stays the content. */
+[data-theme="retro"][data-tone="dark"] {
+  --p-on: #6b6759;
+  --p-on-ink: #ffffff;
+}
+
 /* The section you are in colours the main button. */
 [data-half="folder"] { --control: var(--raw-plum); --control-ink: var(--raw-white); }
 [data-half="drain"] { --control: var(--raw-blue); --control-ink: var(--raw-white); }

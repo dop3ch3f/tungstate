@@ -75,12 +75,12 @@ watch(path, (at) => void load(at), { immediate: !props.first });
 <style scoped>
 .picker { display: flex; flex-direction: column; gap: 10px; }
 .where { display: flex; align-items: center; gap: 10px; min-width: 0; }
-.up { flex: none; height: 40px; padding: 0 12px; font: inherit; font-size: 15px; font-weight: 800; color: var(--text); background: var(--panel); border: 2px solid var(--edge); border-radius: 8px; box-shadow: 3px 3px 0 var(--edge); }
+.up { flex: none; height: 40px; padding: 0 12px; font: inherit; font-size: 15px; font-weight: 800; color: var(--text); background: var(--panel); border: var(--p-bw) solid var(--edge); border-radius: var(--p-r); box-shadow: var(--p-lift); }
 .up:disabled { opacity: 0.4; box-shadow: none; }
 .path { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 15px; font-weight: 800; }
-.list { overflow: hidden; background: var(--panel); border: 2px solid var(--edge); border-radius: 8px; }
+.list { overflow: hidden; background: var(--panel); border: var(--p-bw) solid var(--edge); border-radius: var(--p-r); }
 .wait { display: block; margin: 16px 14px; }
-.row { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 56px; padding: 8px 14px; font: inherit; text-align: left; color: var(--text); background: var(--panel); border: 0; border-top: 2px solid var(--edge); }
+.row { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 56px; padding: 8px 14px; font: inherit; text-align: left; color: var(--text); background: var(--panel); border: 0; border-top: var(--p-bw) solid var(--edge); }
 .row:first-of-type { border-top: 0; }
 .row:active { background: var(--surface-hover); }
 .row b { flex: 1; min-width: 0; font-size: 16px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

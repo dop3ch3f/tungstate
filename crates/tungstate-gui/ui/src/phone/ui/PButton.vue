@@ -32,14 +32,14 @@ defineEmits<{ press: [] }>();
   font: inherit;
   font-size: 18px;
   font-weight: 800;
-  color: #ffffff;
-  border: 2px solid var(--edge);
-  border-radius: 8px;
-  box-shadow: 4px 4px 0 var(--edge);
+  color: var(--tint-ink);
+  border: var(--p-bw) solid var(--edge);
+  border-radius: var(--p-r);
+  box-shadow: var(--p-lift-lg);
   transition: transform 60ms steps(2), box-shadow 60ms steps(2);
 }
-.btn:active:not(:disabled) { transform: translate(4px, 4px); box-shadow: 0 0 0 var(--edge); }
-.quiet { color: var(--text); background: var(--panel); font-weight: 700; font-size: 16px; min-height: 52px; box-shadow: 3px 3px 0 var(--edge); }
+.btn:active:not(:disabled) { transform: var(--p-press-lg); box-shadow: none; }
+.quiet { color: var(--text); background: var(--panel); font-weight: 700; font-size: 16px; min-height: 52px; box-shadow: var(--p-lift); }
 .btn:disabled { opacity: 0.55; }
 .btn[aria-busy] { opacity: 0.8; }
 </style>
