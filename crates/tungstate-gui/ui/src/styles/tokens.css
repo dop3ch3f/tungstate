@@ -72,6 +72,10 @@
   --swatch-graphite-ink: #7fd4ff;
   --swatch-paper-desk: #f6f5f1;
   --swatch-paper-ink: #1d1c1a;
+  --swatch-clean-desk: #e6f2fd;
+  --swatch-clean-ink: #1e8fe0;
+  --swatch-clean-dark-desk: #0b1d30;
+  --swatch-clean-dark-ink: #5cbcff;
   /* An ActionBar's paper, how far below the scroll it pins, and its foot
      padding: the window's on a page; a sheet sets its own (ui/Sheet.vue). */
   --ab-bg: var(--window-bg);
@@ -133,6 +137,9 @@
   --alert-knock: var(--panel);
   /* Text on retro's yellow warning bar, which stays yellow after dark. */
   --warn-ink: var(--text);
+  /* A warning's and a failure's bar: dark amber and dark red after dark. */
+  --warn-bar: #4a3a14;
+  --alarm-bar: #4d211b;
   --ok: var(--raw-green);
   --bad: var(--raw-rust);
 
@@ -182,6 +189,14 @@
   /* The outline of an empty tick box, radio or switch: always 2px, and dark
      enough to find on a pale panel. */
   --p-box: var(--edge);
+  /* A chosen radio's dot, and the row it chose. */
+  --p-dot: var(--text);
+  --p-picked: var(--surface-hover);
+  /* The tab you are on: a raised card, except in Clean. */
+  --p-tab: var(--panel);
+  --p-tab-ink: var(--text);
+  --p-tab-edge: var(--edge);
+  --p-tab-lift: var(--lift);
   /* Ink on a pale kind colour; white (`--tint-ink`) goes on the dark ones. */
   --tint-ink-dark: #151515;
   /* A tile for something with no kind or colour of its own. */
@@ -282,6 +297,8 @@
   --hold: #b7791f;
   --ok: #2f9e62;
   --bad: #d4533f;
+  --warn-bar: #f8e3a3;
+  --alarm-bar: #f9d0c6;
 }
 [data-theme="paper"] [data-half="folder"] { --control: #8a4fd6; }
 [data-theme="paper"] [data-half="drain"] { --control: #2f6bdf; }
@@ -400,3 +417,142 @@
 [data-theme="retro"][data-tone="dark"] [data-half="sync"] { --control: #1fb3b8; --control-ink: #0b1a1b; --chosen-edge: #1fb3b8; }
 [data-theme="retro"][data-tone="dark"] [data-half="connections"] { --control: #9b6bff; --control-ink: #ffffff; --chosen-edge: #9b6bff; }
 [data-theme="retro"][data-tone="dark"] [data-half="dupes"] { --control: #43b06a; --control-ink: #0b1a10; --chosen-edge: #43b06a; }
+
+/* Clean: CleanMyMac's feel on a phone. Each section sits on a field of its
+   own colour, pale by day and deep at night; white cards float on it with a
+   soft shadow and no outline, and whatever is chosen wears the section's
+   colour. The phone marks its section with `data-section` (PhoneApp.vue). */
+[data-theme="clean"] {
+  color-scheme: light;
+  --field: #f2f5fa;
+  --rail: #f7f9fc;
+  --surface: var(--field);
+  --panel: #ffffff;
+  --surface-hover: #f1f4f9;
+  --surface-raised: #eef2f7;
+  --edge: rgba(16, 24, 40, 0.08);
+  --edge-strong: rgba(16, 24, 40, 0.18);
+  --rule: rgba(16, 24, 40, 0.07);
+  --sheet: #ffffff;
+  --window-bg: #ffffff;
+  --veil: rgba(16, 24, 40, 0.34);
+  --drop: 0 12px 32px rgba(16, 24, 40, 0.14);
+  --lift: 0 1px 2px rgba(16, 24, 40, 0.06), 0 4px 12px rgba(16, 24, 40, 0.06);
+  --text: #101828;
+  --text-quiet: #4a5568;
+  --text-faint: #69738a;
+  --disabled: #b9c0cc;
+  /* Pale enough for the Files mark's dark ink. */
+  --tint-home: #45b0f7;
+  --tint-home-ink: #101828;
+  --tint-folder: #8b5cf6;
+  --tint-drain: #4f6bff;
+  --tint-history: #64748b;
+  /* Deep enough for white words on the button. */
+  --tint-dupes: #178a50;
+  --tint-sync: #0ea5a4;
+  --tint-connections: #e0457b;
+  --accent: #4f6bff;
+  --accent-soft: rgba(79, 107, 255, 0.12);
+  --accent-ink: #ffffff;
+  --control: #101828;
+  --control-ink: #ffffff;
+  --hold: #b7791f;
+  --ok: #178a50;
+  --bad: #e0453a;
+  --warn-bar: #ffeaa8;
+  --alarm-bar: #ffd6cc;
+  --warn-ink: #101828;
+  --p-bw: 1px;
+  --p-r: 18px;
+  --p-r-sm: 12px;
+  --p-lift: 0 1px 2px rgba(16, 24, 40, 0.05), 0 8px 24px rgba(16, 24, 40, 0.08);
+  --p-lift-lg: 0 2px 4px rgba(16, 24, 40, 0.06), 0 10px 28px rgba(16, 24, 40, 0.12);
+  --p-press: scale(0.97);
+  --p-press-lg: scale(0.98);
+  --p-box: #b9c0cc;
+  --p-on-ink: #ffffff;
+  --sec: var(--tint-home);
+  --p-on: var(--sec);
+  --viewer-bg: #0b1220;
+  --viewer-ink: #f1f4f9;
+  --viewer-quiet: #a9b3c4;
+  --viewer-line: rgba(255, 255, 255, 0.1);
+}
+/* Each section's field and colour. `--p-on` is set again here because a
+   custom property is worked out where it is declared, not where it is used. */
+[data-theme="clean"] [data-section="files"] { --field: #dcebfa; --sec: #1677c4; --p-on: var(--sec); }
+[data-theme="clean"] [data-section="free"] { --field: #e2e6ff; --sec: var(--tint-drain); --p-on: var(--sec); }
+[data-theme="clean"] [data-section="dupes"] { --field: #dcf1e5; --sec: var(--tint-dupes); --p-on: var(--sec); }
+[data-theme="clean"] [data-section="organise"] { --field: #e9e1fc; --sec: var(--tint-folder); --p-on: var(--sec); }
+/* Settings has no colour of its own, so what is chosen there wears the accent. */
+[data-theme="clean"] [data-section="settings"] { --field: #e6e9ef; --sec: var(--tint-history); --p-on: var(--accent); }
+[data-theme="clean"] [data-section] {
+  --surface: var(--field);
+  --rail: color-mix(in srgb, #ffffff 55%, var(--field));
+  /* The tab you are on wears its own colour, not a raised card. */
+  --p-tab: color-mix(in srgb, var(--sec) 16%, transparent);
+  --p-tab-ink: var(--text);
+  --p-dot: var(--p-on);
+  --p-picked: color-mix(in srgb, var(--p-on) 10%, var(--panel));
+  --p-tab-edge: transparent;
+  --p-tab-lift: none;
+}
+
+[data-theme="clean"][data-tone="dark"] {
+  color-scheme: dark;
+  --field: #10151f;
+  --edge: rgba(255, 255, 255, 0.06);
+  --edge-strong: rgba(255, 255, 255, 0.2);
+  --rule: rgba(255, 255, 255, 0.07);
+  --veil: rgba(0, 0, 0, 0.55);
+  --drop: 0 12px 32px rgba(0, 0, 0, 0.5);
+  --lift: 0 0 0 transparent;
+  --text: #f1f4f9;
+  --text-quiet: #b3bccc;
+  --text-faint: #8d97aa;
+  --disabled: #566074;
+  --tint-home: #45b0f7;
+  --tint-folder: #9466f5;
+  --tint-drain: #5b74ff;
+  --tint-history: #6b7a90;
+  --tint-dupes: #1d9a5c;
+  --tint-sync: #14b8a6;
+  --tint-connections: #ee5a8c;
+  --accent: #6f86ff;
+  --accent-soft: rgba(111, 134, 255, 0.18);
+  --control: #f1f4f9;
+  --control-ink: #10151f;
+  --hold: #f0b43c;
+  --ok: #3ccf86;
+  --bad: #ff6f5e;
+  --warn-bar: #4a3a14;
+  --alarm-bar: #4d211b;
+  --warn-ink: #f1f4f9;
+  --p-lift: 0 0 0 transparent;
+  --p-lift-lg: 0 8px 24px rgba(0, 0, 0, 0.35);
+  --p-box: rgba(255, 255, 255, 0.4);
+  --sec: var(--tint-home);
+  --p-on: var(--sec);
+  /* Cards are the field lifted toward white, so each keeps its section's hue. */
+  --panel: color-mix(in srgb, #ffffff 7%, var(--field));
+  --surface: var(--field);
+  --surface-hover: color-mix(in srgb, #ffffff 11%, var(--field));
+  --surface-raised: color-mix(in srgb, #ffffff 13%, var(--field));
+  --sheet: color-mix(in srgb, #ffffff 9%, var(--field));
+  --window-bg: var(--panel);
+  --rail: color-mix(in srgb, #000000 18%, var(--field));
+}
+[data-theme="clean"][data-tone="dark"] [data-section="files"] { --field: #0b1d30; --sec: #2f8fe0; --p-on: var(--sec); }
+[data-theme="clean"][data-tone="dark"] [data-section="free"] { --field: #11173a; }
+[data-theme="clean"][data-tone="dark"] [data-section="dupes"] { --field: #0a2620; }
+[data-theme="clean"][data-tone="dark"] [data-section="organise"] { --field: #1b1237; }
+[data-theme="clean"][data-tone="dark"] [data-section="settings"] { --field: #141821; }
+[data-theme="clean"][data-tone="dark"] [data-section] {
+  --panel: color-mix(in srgb, #ffffff 7%, var(--field));
+  --surface-hover: color-mix(in srgb, #ffffff 11%, var(--field));
+  --surface-raised: color-mix(in srgb, #ffffff 13%, var(--field));
+  --sheet: color-mix(in srgb, #ffffff 9%, var(--field));
+  --window-bg: var(--panel);
+  --rail: color-mix(in srgb, #000000 18%, var(--field));
+}

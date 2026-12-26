@@ -20,6 +20,7 @@ export const THEMES = [
 
 /** The phone's looks. Paper and graphite are one look's two sides. */
 export const LOOKS = [
+  { id: "clean", label: "Clean", note: "Soft colour, white cards" },
   { id: "retro", label: "Retro", note: "Cream, outlines, hard shadows" },
   { id: "paper", label: "Paper & graphite", note: "Light paper, dark graphite" },
 ] as const;
@@ -40,13 +41,15 @@ export interface Pick {
 }
 /** What goes on <html>: `data-theme` picks the shapes, `data-tone` the palette. */
 export interface Look {
-  theme: "retro" | "graphite" | "paper";
+  theme: "retro" | "graphite" | "paper" | "clean";
   tone: Tone;
 }
 
 export const KEY = "tungstate.theme";
 
+/** Nothing picked yet: the desktop keeps retro, the phone starts on Clean. */
 export const DEFAULT_PICK: Pick = { look: "retro", tone: "system" };
+export const PHONE_DEFAULT: Pick = { look: "clean", tone: "system" };
 
 /** Each desktop choice as a pick. */
 export const LEGACY: Record<Choice, Pick> = {
@@ -71,12 +74,12 @@ export function choiceOfPick(pick: Pick): Choice | null {
 
 /** What is stored: a desktop name, or "look/tone". A desktop name is written
  *  whenever there is one, so an older build reading it still understands. */
-export function pickOf(stored: string | null): Pick {
+export function pickOf(stored: string | null, fallback: Pick = DEFAULT_PICK): Pick {
   if (stored && stored in LEGACY) return LEGACY[stored as Choice];
   const [look, tone] = (stored ?? "").split("/");
   return LOOKS.some((l) => l.id === look) && TONES.some((t) => t.id === tone)
     ? { look: look as LookId, tone: tone as ToneChoice }
-    : DEFAULT_PICK;
+    : fallback;
 }
 
 export const storedOf = (pick: Pick): string => choiceOfPick(pick) ?? `${pick.look}/${pick.tone}`;
@@ -84,6 +87,7 @@ export const storedOf = (pick: Pick): string => choiceOfPick(pick) ?? `${pick.lo
 export function wearing(pick: Pick, systemDark: boolean): Look {
   const tone: Tone = pick.tone === "system" ? (systemDark ? "dark" : "light") : pick.tone;
   if (pick.look === "paper") return { theme: tone === "dark" ? "graphite" : "paper", tone };
+  if (pick.look === "clean") return { theme: "clean", tone };
   return { theme: "retro", tone };
 }
 

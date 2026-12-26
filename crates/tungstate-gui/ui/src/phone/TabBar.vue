@@ -70,6 +70,6 @@ const TABS = isAndroid() ? ALL : ALL.filter((t) => t.id !== "dupes" && t.id !== 
   border: var(--p-bw) solid transparent;
   border-radius: var(--p-r);
 }
-.tab[aria-current="page"] { background: var(--panel); border-color: var(--edge); box-shadow: var(--lift); font-weight: 800; }
+.tab[aria-current="page"] { color: var(--p-tab-ink); background: var(--p-tab); border-color: var(--p-tab-edge); box-shadow: var(--p-tab-lift); font-weight: 800; }
 .tab :deep(.tile) { border-width: 1.5px; }
 </style>

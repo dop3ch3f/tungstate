@@ -22,7 +22,7 @@ import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { files, phone, transfers } from "../../engine/commands";
 import type { Fetching, StoredFile } from "../../engine/types";
 import { bytes, plural, when } from "../../lib/format";
-import Pixels from "../../ui/Pixels.vue";
+import PIcon from "../ui/PIcon.vue";
 import { useBack } from "../lib/back";
 import { artOf, CATEGORY_LABEL, endingOf, isPicture, typeOf } from "../lib/look";
 import { connectionOf, crumbs, nameOf, parentOf, placeName, topOf } from "../lib/paths";
@@ -482,10 +482,10 @@ const progress = (e: Entry) => (fetching.value?.path === e.path ? fetching.value
     <div v-else class="head">
       <button class="back" aria-label="Back" @click="back">‹</button>
       <h1 class="grow">{{ title }}</h1>
-      <button v-if="board.held.value && folder" class="txtbtn" @click="askName('new')"><Pixels of="new-folder" :size="18" />New folder</button>
+      <button v-if="board.held.value && folder" class="txtbtn" @click="askName('new')"><PIcon of="new-folder" :size="18" />New folder</button>
       <template v-else>
-        <button class="iconbtn" aria-label="Search" @click="toggleSearch"><Pixels of="search" :size="22" /></button>
-        <button class="iconbtn" aria-label="More" @click="sheet = 'more'"><Pixels of="more" :size="22" /></button>
+        <button class="iconbtn" aria-label="Search" @click="toggleSearch"><PIcon of="search" :size="22" /></button>
+        <button class="iconbtn" aria-label="More" @click="sheet = 'more'"><PIcon of="more" :size="22" /></button>
       </template>
     </div>
 
@@ -505,7 +505,7 @@ const progress = (e: Entry) => (fetching.value?.path === e.path ? fetching.value
       <span v-if="loading && slow" class="count-line wait"><PLoadBar :label="`Opening ${title}`" /></span>
       <span v-else class="quiet count-line">{{ loading && !entries.length ? "" : fileBytes ? `${entries.length} · ${bytes(fileBytes)}` : plural(entries.length, "item") }}</span>
       <div class="seg" role="group" aria-label="View">
-        <button v-for="v in VIEWS" :key="v.id" :class="{ on: view === v.id }" :aria-label="v.label" :aria-pressed="view === v.id" @click="w.setView(v.id)"><Pixels :of="v.art" :size="18" /></button>
+        <button v-for="v in VIEWS" :key="v.id" :class="{ on: view === v.id }" :aria-label="v.label" :aria-pressed="view === v.id" @click="w.setView(v.id)"><PIcon :of="v.art" :size="18" /></button>
       </div>
     </div>
 
@@ -576,11 +576,11 @@ const progress = (e: Entry) => (fetching.value?.path === e.path ? fetching.value
 
     <!-- Ticking: the actions take the tab bar's place. -->
     <nav v-if="w.selecting.value" class="actions">
-      <button @click="startClip('copy')"><Pixels of="copy" :size="24" /><span>Copy</span></button>
-      <button @click="startClip('move')"><Pixels of="move" :size="24" /><span>Move</span></button>
-      <button @click="shareEntries(pickedEntries)"><Pixels of="share" :size="24" /><span>Share</span></button>
-      <button @click="sheet = 'pickmore'"><Pixels of="more" :size="24" /><span>More</span></button>
-      <button class="danger" @click="sheet = 'delete'"><Pixels of="trash" :size="24" /><span>Delete</span></button>
+      <button @click="startClip('copy')"><PIcon of="copy" :size="24" /><span>Copy</span></button>
+      <button @click="startClip('move')"><PIcon of="move" :size="24" /><span>Move</span></button>
+      <button @click="shareEntries(pickedEntries)"><PIcon of="share" :size="24" /><span>Share</span></button>
+      <button @click="sheet = 'pickmore'"><PIcon of="more" :size="24" /><span>More</span></button>
+      <button class="danger" @click="sheet = 'delete'"><PIcon of="trash" :size="24" /><span>Delete</span></button>
     </nav>
 
     <Viewer

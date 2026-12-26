@@ -16,7 +16,7 @@ import { useDiscovery } from "../state/useDiscovery";
 import { offersLine } from "../lib/discovery";
 import { standingLine } from "../lib/unlock";
 import { useUnlock } from "../state/useUnlock";
-import Pixels from "../../ui/Pixels.vue";
+import PIcon from "../ui/PIcon.vue";
 import PSheet from "../ui/PSheet.vue";
 import type { FoundServer } from "../../engine/types";
 import PThumb from "../ui/PThumb.vue";
@@ -95,7 +95,7 @@ function within(path: string): string {
     <div class="head">
       <PTile v-bind="HOME_LOOK" :size="38" />
       <h1>Files</h1>
-      <button class="iconbtn" aria-label="More" @click="openMenu"><Pixels of="more" :size="22" /></button>
+      <button class="iconbtn" aria-label="More" @click="openMenu"><PIcon of="more" :size="22" /></button>
     </div>
     <div class="body">
       <PTrouble v-if="store.problem.value" :error="store.problem.value" />
@@ -124,7 +124,7 @@ function within(path: string): string {
         </button>
       </div>
 
-      <p v-if="unlock.sold.value && unlock.state.value === 'trial'" class="day"><Pixels of="history" :size="16" />{{ standingLine(unlock.view.value!, unlock.now.value) }}</p>
+      <p v-if="unlock.sold.value && unlock.state.value === 'trial'" class="day"><PIcon of="history" :size="16" />{{ standingLine(unlock.view.value!, unlock.now.value) }}</p>
 
       <template v-if="store.access.value === 'full'">
         <h2>On this phone</h2>

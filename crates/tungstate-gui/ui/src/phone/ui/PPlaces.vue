@@ -41,9 +41,9 @@ onMounted(async () => {
 .list { overflow: hidden; background: var(--panel); border: var(--p-bw) solid var(--edge); border-radius: var(--p-r); }
 .pick { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 64px; padding: 9px 14px; font: inherit; text-align: left; color: var(--text); background: var(--panel); border: 0; border-top: var(--p-bw) solid var(--edge); }
 .pick:first-child { border-top: 0; }
-.pick.on { background: var(--surface-hover); }
+.pick.on { background: var(--p-picked); }
 .radio { position: relative; flex: none; width: 26px; height: 26px; background: var(--panel); border: 2px solid var(--p-box); border-radius: 99px; }
-.radio.on::after { content: ""; position: absolute; inset: 4px; border-radius: 99px; background: var(--text); }
+.radio.on::after { content: ""; position: absolute; inset: 4px; border-radius: 99px; background: var(--p-dot); }
 .text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .text b { font-size: 16px; }
 .quiet { font-size: 14px; color: var(--text-quiet); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

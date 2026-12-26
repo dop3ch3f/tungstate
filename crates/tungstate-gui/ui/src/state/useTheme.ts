@@ -1,11 +1,11 @@
 // The theme in force, applied to <html> and kept in step with the system.
 
 import { computed, ref } from "vue";
-import { KEY, LEGACY, choiceOfPick, pickOf, storedOf, wearing, type Choice, type Look, type Pick } from "../lib/theme";
-import { isAndroid } from "../phone/platform";
+import { KEY, LEGACY, PHONE_DEFAULT, choiceOfPick, pickOf, storedOf, wearing, type Choice, type Look, type Pick } from "../lib/theme";
+import { isAndroid, onPhone } from "../phone/platform";
 
 const dark = window.matchMedia("(prefers-color-scheme: dark)");
-const pick = ref<Pick>(pickOf(localStorage.getItem(KEY)));
+const pick = ref<Pick>(onPhone() ? pickOf(localStorage.getItem(KEY), PHONE_DEFAULT) : pickOf(localStorage.getItem(KEY)));
 
 /** Put a look on the page, and on the window's own title bar. */
 export function wear(look: Look) {

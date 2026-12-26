@@ -54,3 +54,19 @@ test("the desktop list has no entry for paper following the system", () => {
   assert.equal(choiceOfPick({ look: "paper", tone: "system" }), null);
   assert.equal(choiceOfPick({ look: "retro", tone: "light" }), "retro");
 });
+
+import { PHONE_DEFAULT } from "../src/lib/theme.ts";
+
+test("a phone that never picked starts on Clean with the system; a desktop on retro", () => {
+  assert.deepEqual(pickOf(null, PHONE_DEFAULT), { look: "clean", tone: "system" });
+  assert.deepEqual(pickOf(null), { look: "retro", tone: "system" });
+  // Having picked retro with the system is stored as "system", and stays retro.
+  assert.deepEqual(pickOf(storedOf({ look: "retro", tone: "system" }), PHONE_DEFAULT), { look: "retro", tone: "system" });
+});
+
+test("Clean wears its own theme in both tones, and round-trips through storage", () => {
+  assert.deepEqual(wearing({ look: "clean", tone: "system" }, true), { theme: "clean", tone: "dark" });
+  assert.deepEqual(wearing({ look: "clean", tone: "light" }, true), { theme: "clean", tone: "light" });
+  assert.equal(storedOf({ look: "clean", tone: "dark" }), "clean/dark");
+  assert.deepEqual(pickOf("clean/dark"), { look: "clean", tone: "dark" });
+});

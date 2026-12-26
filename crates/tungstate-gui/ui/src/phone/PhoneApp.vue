@@ -8,7 +8,7 @@ import { attachTransferStream, catchUp, useTransfer } from "../state/useTransfer
 import { phone } from "../engine/commands";
 import { addStep, stepBack } from "./lib/back";
 import { isAndroid } from "./platform";
-import { usePhoneNav, type Tab } from "./nav";
+import { tabOf, usePhoneNav, type Tab } from "./nav";
 import TabBar from "./TabBar.vue";
 import FilesScreen from "./screens/FilesScreen.vue";
 import ConnectionsScreen from "./screens/ConnectionsScreen.vue";
@@ -133,6 +133,7 @@ async function identical(remove: boolean) {
   <div
     class="phone"
     :class="{ android: isAndroid() }"
+    :data-section="tabOf(nav.tab.value)"
     :style="insets ? { '--top': `${insets.top}px`, '--bottom': `${insets.bottom}px` } : undefined"
   >
     <main class="stage">

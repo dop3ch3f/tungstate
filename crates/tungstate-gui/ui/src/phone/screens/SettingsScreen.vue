@@ -26,7 +26,7 @@ const run = useFreeUp();
 const w = useWindows();
 const unlock = useUnlock();
 const theme = useTheme();
-const SWATCH = { retro: "sw-retro", paper: "sw-paper" } as const;
+const SWATCH = { clean: "sw-clean", retro: "sw-retro", paper: "sw-paper" } as const;
 
 const version = ref<string | null>(null);
 let clock: ReturnType<typeof setInterval> | undefined;
@@ -162,7 +162,7 @@ h2 { margin: 20px 0 8px; font-size: 15px; font-weight: 800; }
 .pick { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 68px; padding: 10px 14px; font: inherit; text-align: left; color: var(--text); background: var(--panel); border: 0; border-bottom: var(--p-bw) solid var(--rule); }
 .pick:active { background: var(--surface-hover); }
 .radio { position: relative; flex: none; width: 26px; height: 26px; background: var(--panel); border: 2px solid var(--p-box); border-radius: 99px; }
-.radio.on::after { content: ""; position: absolute; inset: 4px; border-radius: 99px; background: var(--text); }
+.radio.on::after { content: ""; position: absolute; inset: 4px; border-radius: 99px; background: var(--p-dot); }
 /* Each look in miniature, its day and its night side by side, in its own
    shapes: retro's outline and square corners, paper's hairline and curve. */
 .swatch { flex: none; display: flex; width: 56px; height: 40px; overflow: hidden; }
@@ -173,6 +173,9 @@ h2 { margin: 20px 0 8px; font-size: 15px; font-weight: 800; }
 .sw-paper { border: 1px solid var(--edge-strong); border-radius: 12px; }
 .sw-paper i:first-child { color: var(--swatch-paper-ink); background: var(--swatch-paper-desk); }
 .sw-paper i:last-child { color: var(--swatch-graphite-ink); background: var(--swatch-graphite-desk); }
+.sw-clean { border-radius: 14px; box-shadow: 0 0 0 1px var(--edge); }
+.sw-clean i:first-child { color: var(--swatch-clean-ink); background: var(--swatch-clean-desk); }
+.sw-clean i:last-child { color: var(--swatch-clean-dark-ink); background: var(--swatch-clean-dark-desk); }
 .tones { gap: 8px; }
 .switchrow { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 64px; padding: 12px 14px; font: inherit; text-align: left; color: var(--text); background: var(--panel); border: 0; }
 .switchrow:active { background: var(--surface-hover); }

@@ -15,7 +15,7 @@
 // `?unlock=fresh|trial|over|owned` sells the app (a build without a store key
 // sells nothing, the default); `?store=down|nothing` fails it, or finds no
 // purchase to restore.
-// `?look=paper` wears another look, `?dark` its dark side.
+// `?look=retro|paper` wears another look than Clean, `?dark` its dark side.
 // `?shop` dresses it for the store's screenshots: sample photos from shop/, a
 // NAS with a plain name, and Android's font. `?tall=N` makes the screen N high.
 
@@ -33,7 +33,7 @@ import { useTheme } from "../state/useTheme";
 import type { LookId } from "../lib/theme";
 
 const params = new URLSearchParams(location.search);
-useTheme().set({ look: (params.get("look") as LookId | null) ?? "retro", tone: params.has("dark") ? "dark" : "light" });
+useTheme().set({ look: (params.get("look") as LookId | null) ?? "clean", tone: params.has("dark") ? "dark" : "light" });
 
 const shop = params.has("shop");
 if (shop) dress();

@@ -6,7 +6,7 @@
 import { ref, shallowRef, watch } from "vue";
 import { connections } from "../../engine/commands";
 import type { ConnectionForm } from "../../engine/types";
-import Pixels from "../../ui/Pixels.vue";
+import PIcon from "./PIcon.vue";
 import PLoadBar from "./PLoadBar.vue";
 import PTrouble from "./PTrouble.vue";
 
@@ -64,7 +64,7 @@ watch(path, (at) => void load(at), { immediate: !props.first });
     <div class="list">
       <PLoadBar v-if="loading && !folders.length" class="wait" label="Listing folders" />
       <button v-for="f in folders" :key="f" class="row" @click="path = inside(path, f)">
-        <Pixels of="folder" :size="22" /><b>{{ f }}</b><span class="chev" aria-hidden="true">›</span>
+        <PIcon of="folder" :size="22" /><b>{{ f }}</b><span class="chev" aria-hidden="true">›</span>
       </button>
       <p v-if="!loading && !folders.length && !trouble" class="none">No folders inside. You can use this one.</p>
     </div>

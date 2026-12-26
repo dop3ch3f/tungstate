@@ -8,7 +8,7 @@ import { computed, onMounted, ref, watch } from "vue";
 import type { Entry } from "../../engine/types";
 import { filePicture } from "../../engine/pictures";
 import { bytes, when } from "../../lib/format";
-import Pixels from "../../ui/Pixels.vue";
+import PIcon from "../ui/PIcon.vue";
 import { useBack } from "../lib/back";
 import PLoadBar from "../ui/PLoadBar.vue";
 
@@ -122,10 +122,10 @@ const transform = computed(() => `translate(${pan.value.x}px, ${pan.value.y}px) 
       <img v-if="items[at + 1]" class="ahead" :src="src(items[at + 1])" alt="" aria-hidden="true" />
     </div>
     <nav class="acts">
-      <button @click="here && emit('share', here)"><Pixels of="share" :size="24" /><span>Share</span></button>
-      <button @click="here && emit('move', here)"><Pixels of="move" :size="24" /><span>Move</span></button>
-      <button @click="here && emit('info', here)"><Pixels of="info" :size="24" /><span>Info</span></button>
-      <button class="bad" @click="here && emit('delete', here)"><Pixels of="trash" :size="24" /><span>Delete</span></button>
+      <button @click="here && emit('share', here)"><PIcon of="share" :size="24" /><span>Share</span></button>
+      <button @click="here && emit('move', here)"><PIcon of="move" :size="24" /><span>Move</span></button>
+      <button @click="here && emit('info', here)"><PIcon of="info" :size="24" /><span>Info</span></button>
+      <button class="bad" @click="here && emit('delete', here)"><PIcon of="trash" :size="24" /><span>Delete</span></button>
     </nav>
   </div>
 </template>

@@ -223,7 +223,7 @@ h2:first-of-type { margin-top: 0; }
 .pick .text b { white-space: normal; }
 .pick { display: flex; align-items: flex-start; gap: 12px; width: 100%; padding: 12px 14px; font: inherit; text-align: left; color: var(--text); background: var(--panel); border: 0; border-top: var(--p-bw) solid var(--edge); }
 .pick:first-child { border-top: 0; }
-.pick.on { background: var(--surface-hover); }
+.pick.on { background: var(--p-picked); }
 .radio { position: relative; flex: none; width: 26px; height: 26px; margin-top: 2px; background: var(--panel); border: 2px solid var(--p-box); border-radius: 99px; }
 .radio.on::after { content: ""; position: absolute; inset: 4px; border-radius: 99px; background: var(--tint-folder); }
 .pair { display: flex; gap: 12px; }

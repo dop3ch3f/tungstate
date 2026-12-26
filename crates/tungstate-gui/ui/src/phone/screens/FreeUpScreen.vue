@@ -7,7 +7,7 @@
 import { computed, onMounted, ref } from "vue";
 import type { PhotoAsset, PhotoFilter } from "../../engine/types";
 import { bytes, plural, when } from "../../lib/format";
-import Pixels from "../../ui/Pixels.vue";
+import PIcon from "../ui/PIcon.vue";
 import { useConnections } from "../../state/useConnections";
 import { usePhoneNav } from "../nav";
 import FilesHome from "../files/FilesHome.vue";
@@ -130,7 +130,7 @@ async function land(destination: string): Promise<boolean> {
           <button class="chip" @click="sheet = 'filter'">{{ kindLabel }} ▾</button>
         </div>
         <div class="seg" role="group" aria-label="View">
-          <button v-for="v in VIEWS" :key="v.id" :class="{ on: w.win.value.view === v.id }" :aria-label="v.label" :aria-pressed="w.win.value.view === v.id" @click="w.setView(v.id)"><Pixels :of="v.art" :size="18" /></button>
+          <button v-for="v in VIEWS" :key="v.id" :class="{ on: w.win.value.view === v.id }" :aria-label="v.label" :aria-pressed="w.win.value.view === v.id" @click="w.setView(v.id)"><PIcon :of="v.art" :size="18" /></button>
         </div>
       </div>
 

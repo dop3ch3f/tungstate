@@ -11,7 +11,7 @@ import type { Connection, ConnectionForm, FoundServer } from "../../engine/types
 import { offersLine } from "../lib/discovery";
 import { useDiscovery } from "../state/useDiscovery";
 import { kindOf } from "../../lib/kinds";
-import Pixels from "../../ui/Pixels.vue";
+import PIcon from "../ui/PIcon.vue";
 import { useConnections } from "../../state/useConnections";
 import { usePhoneNav } from "../nav";
 import { useWindows } from "../state/useWindows";
@@ -229,7 +229,7 @@ async function added(name: string) {
             <span class="quiet"><i class="dot" :class="status(c).state" aria-hidden="true"></i>{{ status(c).text }}</span>
           </span>
         </button>
-        <button class="dots" :aria-label="`More for ${c.name}`" @click="about = c"><Pixels of="more" :size="20" /></button>
+        <button class="dots" :aria-label="`More for ${c.name}`" @click="about = c"><PIcon of="more" :size="20" /></button>
       </div>
     </div>
     <p v-else-if="conns.loaded.value" class="line">Nothing added yet. Every other tab sends to and reads from these.</p>

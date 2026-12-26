@@ -1,6 +1,6 @@
 <!-- A pixel mark on a colour square, the desktop's section tile at touch size. -->
 <script setup lang="ts">
-import Pixels from "../../ui/Pixels.vue";
+import PIcon from "./PIcon.vue";
 import type { Art } from "../../lib/pixels";
 
 withDefaults(defineProps<{ art: Art; tint: string; light?: boolean; size?: number }>(), { light: false, size: 34 });
@@ -8,7 +8,7 @@ withDefaults(defineProps<{ art: Art; tint: string; light?: boolean; size?: numbe
 
 <template>
   <span class="tile" :class="{ light: light }" :style="{ background: tint, width: `${size}px`, height: `${size}px` }">
-    <Pixels :of="art" :size="Math.round(size * 0.6)" />
+    <PIcon :of="art" :size="Math.round(size * 0.6)" />
   </span>
 </template>
 
