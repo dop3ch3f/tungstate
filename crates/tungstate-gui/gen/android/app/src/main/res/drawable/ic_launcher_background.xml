@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The tungstate face, edge to edge, so launchers never show a dark frame around it. -->
+<!-- The icon's pale ground, edge to edge, so launchers never show a frame around it. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:aapt="http://schemas.android.com/aapt"
     android:width="108dp"
@@ -12,10 +12,10 @@
                 android:type="linear"
                 android:startX="0"
                 android:startY="0"
-                android:endX="32.4"
+                android:endX="0"
                 android:endY="108">
-                <item android:offset="0" android:color="#FFA9E2FF" />
-                <item android:offset="1" android:color="#FF7FD4FF" />
+                <item android:offset="0" android:color="#FFF8FAFF" />
+                <item android:offset="1" android:color="#FFE2EAFB" />
             </gradient>
         </aapt:attr>
     </path>

@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+<!-- Adaptive-icon monochrome layer (Android 13 themed icons): the stack in one colour, with gaps so three sheets still read. -->
+<defs><rect id="card" x="-145" y="-372" width="290" height="372" rx="52"/><mask id="behind"><rect x="-600" y="-900" width="1200" height="1200" fill="#fff"/><use href="#card" fill="#000" stroke="#000" stroke-width="44"/></mask><mask id="front"><rect x="-600" y="-900" width="1200" height="1200" fill="#fff"/><g fill="#000"><rect x="-93" y="-286" width="145" height="26" rx="13"/><rect x="-93" y="-228" width="186" height="26" rx="13"/><rect x="-93" y="-170" width="110" height="26" rx="13"/></g></mask></defs>
+<g transform="translate(512 672) scale(0.84)" fill="#000"><g mask="url(#behind)"><use href="#card" transform="translate(-84 0) rotate(-14)" /><use href="#card" transform="translate(84 0) rotate(14)" /></g><use href="#card" mask="url(#front)"/></g>
+</svg>
