@@ -1,0 +1,17 @@
+# F3a's throwaway gate test, kept to rerun on a real phone. Not part of the
+# workspace: build it on its own (see docs/slices/f3a-tour.md).
+[package]
+name = "smart-spike"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[workspace]
+
+[dependencies]
+ocrs = { version = "0.14", default-features = false, features = ["onnx"] }
+rten = { version = "0.28", features = ["onnx_format"] }
+rten-imageio = "0.28"
+rten-imageproc = "0.28"
+rten-tensor = "0.28"
+rten-text = "0.28"
