@@ -33,14 +33,35 @@ type Named = { is_dir: boolean; name: string };
 export const tintOf = (e: Named): string => TINT[kind(e)] ?? "var(--tint-plain)";
 export const artOf = (e: Named): Art => ART[kind(e)] ?? "file";
 
-/** The category tiles, in the approved order, with their marks and colours. */
-export const CATEGORIES: { id: Category; label: string; art: Art; tint: string }[] = [
+type CategoryLook = { id: Category; label: string; art: Art; tint: string };
+
+/** Every category a window can list, with its mark and colour. */
+export const CATEGORIES: CategoryLook[] = [
   { id: "images", label: "Images", art: "photo", tint: "var(--raw-kind-image)" },
   { id: "videos", label: "Videos", art: "video", tint: "var(--raw-kind-video)" },
   { id: "audio", label: "Music", art: "music", tint: "var(--raw-kind-audio)" },
   { id: "documents", label: "Documents", art: "doc", tint: "var(--raw-kind-doc)" },
   { id: "downloads", label: "Downloads", art: "download", tint: "var(--raw-kind-folder)" },
-  { id: "apps", label: "Apps", art: "apps", tint: "var(--raw-kind-archive)" },
+  { id: "screenshots", label: "Screenshots", art: "screenshot", tint: "var(--raw-kind-shot)" },
+  { id: "large", label: "Large files", art: "large", tint: "var(--raw-kind-large)" },
+  // Installer files (.apk) too: they are archives, and "Apps" read as the
+  // apps installed on the phone.
+  { id: "archives", label: "Archives", art: "archive", tint: "var(--raw-kind-archive)" },
+  { id: "whatsapp", label: "WhatsApp", art: "chat", tint: "var(--raw-kind-chat)" },
+  { id: "business", label: "WhatsApp Business", art: "chat", tint: "var(--raw-kind-chat)" },
+  { id: "telegram", label: "Telegram", art: "chat", tint: "var(--raw-kind-chat)" },
+  { id: "signal", label: "Signal", art: "chat", tint: "var(--raw-kind-chat)" },
+];
+
+/** The chat apps, which share one tile on Files home. */
+export const CHATS: Category[] = ["whatsapp", "business", "telegram", "signal"];
+
+/** Files home's grid, three across: each category, except that one tile
+ *  stands for every chat app and opens a list of them. */
+export const TILES: (CategoryLook | { id: "chats"; label: string; art: Art; tint: string })[] = [
+  ...["images", "videos", "audio", "documents", "downloads", "screenshots"].map((id) => CATEGORIES.find((c) => c.id === id)!),
+  { id: "chats", label: "Chat apps", art: "chat", tint: "var(--raw-kind-chat)" },
+  ...["large", "archives"].map((id) => CATEGORIES.find((c) => c.id === id)!),
 ];
 
 /** A place's mark on its colour square: a tab, a storage row, a connection. */

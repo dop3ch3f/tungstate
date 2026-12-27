@@ -239,7 +239,8 @@ function answer(cmd: string, a: Record<string, unknown>): unknown {
     case "plugin:photos|files_access": return filesAccess;
     case "plugin:photos|ask_files": filesAccess = "full"; return filesAccess;
     case "plugin:photos|categories":
-      return { images: tally(12.4, 4120), videos: tally(31, 212), audio: tally(2.2, 480), documents: tally(0.84, 96), downloads: tally(4.1, 318), apps: tally(9.6, 14) } satisfies T.Categories;
+      return { images: tally(12.4, 4120), videos: tally(31, 212), audio: tally(2.2, 480), documents: tally(0.84, 96), downloads: tally(4.1, 318), screenshots: tally(1.3, 840), large: tally(21, 38), archives: tally(9.6, 14),
+        whatsapp: tally(6.8, 2210), business: tally(0, 0), telegram: tally(1.9, 312), signal: tally(0.2, 41) } satisfies T.Categories;
     case "plugin:photos|category_files": {
       const all = (TREE[`${SD}/DCIM/Camera`] ?? []).filter((e) => !e.is_dir).map((e) => ({ path: e.path, name: e.name, size: e.size, modifiedMs: e.modified ?? 0 })) satisfies T.StoredFile[];
       return typeof a.first === "number" ? all.slice(0, a.first) : all;

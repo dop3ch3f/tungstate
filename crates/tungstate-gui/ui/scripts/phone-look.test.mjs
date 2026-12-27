@@ -22,3 +22,14 @@ test("an FTP and an SMB connection are told apart by colour", () => {
   assert.equal(connectionLook("ftps").tint, connectionLook("ftp").tint, "FTP over TLS is still FTP");
   assert.equal(connectionLook(undefined).art, "nas", "a connection not loaded yet still looks like one");
 });
+
+test("Files home's grid is three full rows, and Chat apps stands for every chat app", async () => {
+  const { CATEGORIES, CHATS, TILES } = await import("../src/phone/lib/look.ts");
+  assert.equal(TILES.length % 3, 0);
+  assert.equal(new Set(CATEGORIES.map((c) => c.id)).size, CATEGORIES.length);
+  // Every category is reachable: from its own tile, or through Chat apps.
+  const reachable = new Set([...TILES.map((t) => t.id), ...CHATS]);
+  for (const c of CATEGORIES) assert.ok(reachable.has(c.id), c.id);
+  assert.ok(TILES.some((t) => t.id === "chats"));
+  assert.ok(!TILES.some((t) => CHATS.includes(t.id)));
+});

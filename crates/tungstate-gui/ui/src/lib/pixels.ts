@@ -10,6 +10,7 @@ export type Art =
   | "photo" | "file"
   // The phone's file manager (docs/mobile/approved-files/).
   | "video" | "music" | "doc" | "download" | "apps" | "sd" | "phone" | "search" | "more"
+  | "screenshot" | "chat" | "large" | "archive"
   | "copy" | "move" | "trash" | "rename" | "share" | "new-folder" | "list" | "grid" | "nas"
   | "cloud" | "organise" | "clipboard" | "detail" | "info" | "wifi"
   | "no-folders" | "no-runs" | "no-pairs" | "no-connections" | "no-archives" | "nothing-found"
@@ -167,6 +168,48 @@ const SECTIONS: Record<string, string[]> = {
     "xxx..xxx",
     "xox..xox",
     "xxx..xxx",
+  ],
+  // The four later tiles (slice F2b): a crop frame, a speech bubble, a
+  // weight, a box with its lid.
+  "screenshot": [
+    "xxx..xxx",
+    "x......x",
+    "x......x",
+    "........",
+    "........",
+    "x......x",
+    "x......x",
+    "xxx..xxx",
+  ],
+  "chat": [
+    "........",
+    ".xxxxxx.",
+    "x......x",
+    "x.o..o.x",
+    "x......x",
+    ".xxxxxx.",
+    ".xx.....",
+    ".x......",
+  ],
+  "large": [
+    "...xx...",
+    "..x..x..",
+    ".xxxxxx.",
+    ".xoooox.",
+    "xoooooox",
+    "xoooooox",
+    "xoooooox",
+    "xxxxxxxx",
+  ],
+  "archive": [
+    "xxxxxxxx",
+    "x......x",
+    "xxxxxxxx",
+    ".x....x.",
+    ".x.xx.x.",
+    ".x....x.",
+    ".x....x.",
+    ".xxxxxx.",
   ],
   "sd": [
     "..xxxxx.",

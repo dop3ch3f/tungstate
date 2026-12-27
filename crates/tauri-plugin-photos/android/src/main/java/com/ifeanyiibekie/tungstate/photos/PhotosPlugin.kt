@@ -62,7 +62,7 @@ class RemoveArgs {
 
 @InvokeArg
 class CategoryArgs {
-  /** "images", "videos", "audio", "documents", "downloads" or "apps". */
+  /** One of [CATEGORY_NAMES]. */
   var category: String = "images"
   /** Only this many, picked in `order`; 0 for every one. */
   var first: Int = 0
@@ -130,6 +130,37 @@ private val ORDERS = mapOf(
   "oldest" to "${MediaStore.MediaColumns.DATE_MODIFIED} ASC",
   "name" to "${MediaStore.MediaColumns.DISPLAY_NAME} COLLATE NOCASE ASC",
   "largest" to "${MediaStore.MediaColumns.SIZE} DESC",
+)
+
+/** Every category a file can be in, as the window names them. */
+private val CATEGORY_NAMES = listOf(
+  "images", "videos", "audio", "documents", "downloads", "screenshots", "large", "archives",
+  "whatsapp", "business", "telegram", "signal",
+)
+
+/** A file this big or bigger is in Large files: 100 MB, as the window counts. */
+private const val LARGE = 100L * 1024 * 1024
+
+/** Where each chat app keeps what it sends and receives, under shared
+ *  storage. Newer versions keep it in Android/media; older ones, and what a
+ *  person saved to the gallery, in folders of their own. Signal keeps its
+ *  media private and only what was saved lands here. */
+private val CHAT_FOLDERS = mapOf(
+  "whatsapp" to listOf("Android/media/com.whatsapp/", "WhatsApp/"),
+  "business" to listOf("Android/media/com.whatsapp.w4b/", "WhatsApp Business/"),
+  "telegram" to listOf("Android/media/org.telegram.messenger/", "Telegram/", "Pictures/Telegram/", "Movies/Telegram/", "Download/Telegram/"),
+  "signal" to listOf("Pictures/Signal/", "Movies/Signal/", "Download/Signal/", "Music/Signal/"),
+)
+
+/** Endings that make a file an archive or an installer when the index gave
+ *  no type, or only "some bytes" (`application/octet-stream`). */
+private val ARCHIVE_ENDINGS = listOf(".zip", ".rar", ".7z", ".tar", ".gz", ".tgz", ".bz2", ".xz", ".zst", ".apk", ".apks", ".xapk", ".aab")
+
+/** The types Android gives archives and installers. */
+private val ARCHIVE_TYPES = listOf(
+  "application/zip", "application/x-zip-compressed", "application/vnd.rar", "application/x-rar-compressed",
+  "application/x-7z-compressed", "application/x-tar", "application/gzip", "application/x-gzip",
+  "application/x-bzip2", "application/x-xz", "application/zstd", "application/vnd.android.package-archive",
 )
 
 /** Endings that make a file a document when the index gave no type. */
@@ -387,8 +418,7 @@ class PhotosPlugin(private val activity: Activity) : Plugin(activity) {
   @Command
   fun categories(invoke: Invoke) {
     offMain(invoke, "could not count what is on the phone") {
-      val names = listOf("images", "videos", "audio", "documents", "downloads", "apps")
-      val tally = names.associateWith { LongArray(2) }
+      val tally = CATEGORY_NAMES.associateWith { LongArray(2) }
       files(categoryFilters.values) { file, kinds ->
         for (kind in kinds) {
           val t = tally.getValue(kind)
@@ -542,15 +572,22 @@ class PhotosPlugin(private val activity: Activity) : Plugin(activity) {
       "$mime = 'application/epub+zip'", "$mime LIKE 'application/msword%'", "$mime LIKE 'application/vnd.ms-%'",
       "$mime LIKE 'application/vnd.openxmlformats-officedocument%'", "$mime LIKE 'application/vnd.oasis.opendocument%'")
     val downloads = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS).path + "/"
+    val archives = ARCHIVE_TYPES.joinToString(", ") { "'$it'" }
+    val chats = CHAT_FOLDERS.mapValues { (_, folders) ->
+      Narrow(folders.joinToString(" OR ") { "$data LIKE ?" }, folders.map { "${shared()}$it%" })
+    }
     mapOf(
       "images" to Narrow("$type = 1"),
       "audio" to Narrow("$type = 2"),
       "videos" to Narrow("$type = 3"),
-      "apps" to Narrow("$other$mime = 'application/vnd.android.package-archive')"),
+      "archives" to Narrow("$other$mime IN ($archives, 'application/octet-stream'))"),
       "documents" to Narrow("$other${docs.joinToString(" OR ")})"),
       // One prefix pattern is cheap; it is the dozen endings that were not.
       "downloads" to Narrow("$data LIKE ?", listOf("$downloads%")),
-    )
+      // Images first, so the pattern only reads the photos' paths.
+      "screenshots" to Narrow("$type = 1 AND $data LIKE ?", listOf("%/Screenshots/%")),
+      "large" to Narrow("${MediaStore.MediaColumns.SIZE} >= $LARGE"),
+    ) + chats
   }
 
   /**
@@ -577,6 +614,7 @@ class PhotosPlugin(private val activity: Activity) : Plugin(activity) {
       MediaStore.MediaColumns.DATE_MODIFIED, MediaStore.MediaColumns.MIME_TYPE, type,
     )
     val downloads = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS).path + "/"
+    val root = shared()
     var seen = 0
     activity.contentResolver.query(MediaStore.Files.getContentUri("external"), projection, where, args, order)?.use { rows ->
       val pathAt = rows.getColumnIndexOrThrow(data)
@@ -596,15 +634,21 @@ class PhotosPlugin(private val activity: Activity) : Plugin(activity) {
         val mime = rows.getString(mimeAt) ?: ""
         val kinds = mutableListOf<String>()
         when (rows.getInt(typeAt)) {
-          MediaStore.Files.FileColumns.MEDIA_TYPE_IMAGE -> kinds.add("images")
+          MediaStore.Files.FileColumns.MEDIA_TYPE_IMAGE -> {
+            kinds.add("images")
+            if (path.contains("/Screenshots/", true)) kinds.add("screenshots")
+          }
           MediaStore.Files.FileColumns.MEDIA_TYPE_VIDEO -> kinds.add("videos")
           MediaStore.Files.FileColumns.MEDIA_TYPE_AUDIO -> kinds.add("audio")
           else -> when {
-            mime == "application/vnd.android.package-archive" || name.endsWith(".apk", true) -> kinds.add("apps")
+            mime in ARCHIVE_TYPES || ARCHIVE_ENDINGS.any { name.endsWith(it, true) } -> kinds.add("archives")
             document(mime, name) -> kinds.add("documents")
           }
         }
         if (path.startsWith(downloads)) kinds.add("downloads")
+        if (size >= LARGE) kinds.add("large")
+        // At most one app: their folders never overlap.
+        CHAT_FOLDERS.entries.firstOrNull { (_, folders) -> folders.any { path.startsWith(root + it, true) } }?.let { kinds.add(it.key) }
         if (kinds.isEmpty()) continue
         val modified = if (rows.isNull(modifiedAt)) File(path).lastModified() else rows.getLong(modifiedAt) * 1000
         visit(Stored(path, name, size, modified), kinds)
@@ -623,6 +667,9 @@ class PhotosPlugin(private val activity: Activity) : Plugin(activity) {
       mime.startsWith("application/vnd.ms-") || mime.startsWith("application/vnd.openxmlformats-officedocument") ||
       mime.startsWith("application/vnd.oasis.opendocument") ||
       DOCUMENT_ENDINGS.any { name.endsWith(it, true) }
+
+  /** Shared storage's top, with a slash: `/storage/emulated/0/`. */
+  private fun shared(): String = Environment.getExternalStorageDirectory().path + "/"
 
   /** A content address another app may read, through the app's own
    *  FileProvider; it refuses anything outside the paths it was given. */

@@ -50,6 +50,10 @@
   --raw-kind-archive: #8fa3b8;
   --raw-kind-doc: #6fb6ff;
   --raw-kind-folder: #7fd4ff;
+  /* The later category tiles: screenshots, chat apps, large files. */
+  --raw-kind-shot: #5fd3c4;
+  --raw-kind-chat: #6ccf8e;
+  --raw-kind-large: #f2c94c;
 
   /* What they mean. Everything else in the project uses these. */
   --field: var(--raw-window);

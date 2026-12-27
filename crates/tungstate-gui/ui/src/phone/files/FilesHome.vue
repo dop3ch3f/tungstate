@@ -6,11 +6,11 @@
      on, it asks for that instead: without it there is nothing to show. -->
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from "vue";
-import { bytes } from "../../lib/format";
+import { bytes, plural } from "../../lib/format";
 import { useConnections } from "../../state/useConnections";
 import { search as finder } from "../../engine/commands";
 import { usePhoneNav } from "../nav";
-import { CARD_LOOK, CATEGORIES, HOME_LOOK, PHONE_LOOK, connectionLook } from "../lib/look";
+import { CARD_LOOK, CATEGORIES, CHATS, HOME_LOOK, PHONE_LOOK, TILES, connectionLook } from "../lib/look";
 import { connectionOf, nameOf, parentOf, topOf } from "../lib/paths";
 import { useStorage } from "../state/useStorage";
 import { useDiscovery } from "../state/useDiscovery";
@@ -19,7 +19,7 @@ import { standingLine } from "../lib/unlock";
 import { useUnlock } from "../state/useUnlock";
 import PIcon from "../ui/PIcon.vue";
 import PSheet from "../ui/PSheet.vue";
-import type { FoundServer } from "../../engine/types";
+import type { Category, FoundServer, Tally } from "../../engine/types";
 import PThumb from "../ui/PThumb.vue";
 import { useWindows } from "../state/useWindows";
 import PButton from "../ui/PButton.vue";
@@ -74,6 +74,25 @@ function elsewhere(path: string): boolean {
   return !!top && "removable" in top && top.removable;
 }
 const open = (path: string) => (elsewhere(path) ? w.openTab : w.go)({ kind: "folder", path });
+
+/** What a tile counts: one category, or every chat app together. */
+function tallyOf(id: Category | "chats"): Tally | null {
+  const all = store.categories.value;
+  if (!all) return null;
+  if (id !== "chats") return all[id];
+  return CHATS.reduce((sum, c) => ({ count: sum.count + all[c].count, bytes: sum.bytes + all[c].bytes }), { count: 0, bytes: 0 });
+}
+/** The chat apps with anything on this phone, for the Chat apps sheet. */
+const chatApps = computed(() => CATEGORIES.filter((c) => CHATS.includes(c.id) && (tallyOf(c.id)?.count ?? 0) > 0));
+const chats = ref(false);
+function openTile(id: Category | "chats") {
+  if (id === "chats") return void (chats.value = true);
+  w.go({ kind: "category", category: id });
+}
+function openChat(id: Category) {
+  chats.value = false;
+  w.go({ kind: "category", category: id });
+}
 
 const reachable = computed(() => conns.all.value.filter((c) => c.scheme !== "fs"));
 const used = (v: { total: number; free: number }) => (v.total ? Math.round(((v.total - v.free) / v.total) * 100) : 0);
@@ -137,10 +156,10 @@ function within(path: string): string {
       <template v-if="store.access.value === 'full'">
         <h2>On this phone</h2>
         <div class="cats">
-          <button v-for="c in CATEGORIES" :key="c.id" class="cat" @click="w.go({ kind: 'category', category: c.id })">
+          <button v-for="c in TILES" :key="c.id" class="cat" @click="openTile(c.id)">
             <PTile :art="c.art" :tint="c.tint" :size="40" />
             <b>{{ c.label }}</b>
-            <span class="quiet">{{ store.categories.value ? bytes(store.categories.value[c.id].bytes) : "…" }}</span>
+            <span class="quiet">{{ tallyOf(c.id) ? bytes(tallyOf(c.id)!.bytes) : "…" }}</span>
           </button>
         </div>
       </template>
@@ -179,6 +198,15 @@ function within(path: string): string {
       </template>
     </div>
     <ClipBar :folder="null" />
+    <PSheet v-if="chats" title="Chat apps" @close="chats = false">
+      <div v-if="chatApps.length" class="options">
+        <button v-for="c in chatApps" :key="c.id" class="option" @click="openChat(c.id)">
+          <span class="app"><PTile :art="c.art" :tint="c.tint" :size="34" /><b>{{ c.label }}</b></span>
+          <span class="quiet">{{ plural(tallyOf(c.id)!.count, "file") }} · {{ bytes(tallyOf(c.id)!.bytes) }}</span>
+        </button>
+      </div>
+      <p v-else class="none">No files from WhatsApp, Telegram or Signal on this phone.</p>
+    </PSheet>
     <PSheet v-if="menu" title="Files" @close="menu = false">
       <div class="options">
         <button class="option" @click="refresh">Refresh</button>
@@ -219,8 +247,10 @@ button.option:active { background: var(--surface-hover); }
 .cats { display: grid; grid-template-columns: repeat(3, 1fr); overflow: hidden; background: var(--panel); border: var(--p-bw) solid var(--edge); border-radius: var(--p-r); }
 .cat { display: flex; flex-direction: column; align-items: center; gap: 5px; padding: 9px 4px 8px; font: inherit; color: var(--text); background: var(--panel); border: 0; border-right: var(--p-bw) solid var(--edge); border-bottom: var(--p-bw) solid var(--edge); }
 .cat:nth-child(3n) { border-right: 0; }
-.cat:nth-child(n + 4) { border-bottom: 0; }
-.cat b { font-size: 14px; }
+.cat:nth-last-child(-n + 3) { border-bottom: 0; }
+.cat b { font-size: 14px; text-align: center; }
+.app { display: flex; align-items: center; gap: 12px; }
+.none { margin: 0; font-size: 15px; line-height: 1.4; color: var(--text-quiet); }
 .cat .quiet { margin-top: -3px; font-size: 13px; }
 .conns { display: flex; gap: 8px; }
 .gh { display: flex; align-items: baseline; justify-content: space-between; }

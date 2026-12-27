@@ -897,7 +897,9 @@ export interface Fetching {
   total: number;
 }
 
-export type Category = "images" | "videos" | "audio" | "documents" | "downloads" | "apps";
+export type Category =
+  | "images" | "videos" | "audio" | "documents" | "downloads" | "screenshots" | "large" | "archives"
+  | "whatsapp" | "business" | "telegram" | "signal";
 export type Categories = Record<Category, Tally>;
 
 /** The order a category's first few files are picked in. */

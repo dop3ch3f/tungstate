@@ -101,8 +101,17 @@ pub struct Categories {
     pub audio: Tally,
     pub documents: Tally,
     pub downloads: Tally,
-    /// Installer files (`.apk`), not the apps installed on the phone.
-    pub apps: Tally,
+    pub screenshots: Tally,
+    /// 100 MB or more, of any kind.
+    pub large: Tally,
+    /// Archives (`.zip`, `.rar`, `.7z`…) and installer files (`.apk`), not the
+    /// apps installed on the phone.
+    pub archives: Tally,
+    pub whatsapp: Tally,
+    /// `WhatsApp` Business, the edition for shops and firms.
+    pub business: Tally,
+    pub telegram: Tally,
+    pub signal: Tally,
 }
 
 /// One category tile, as the window names it.
@@ -114,7 +123,13 @@ pub enum Category {
     Audio,
     Documents,
     Downloads,
-    Apps,
+    Screenshots,
+    Large,
+    Archives,
+    Whatsapp,
+    Business,
+    Telegram,
+    Signal,
 }
 
 /// How much of the screen the system's bars cover, in CSS pixels: the web

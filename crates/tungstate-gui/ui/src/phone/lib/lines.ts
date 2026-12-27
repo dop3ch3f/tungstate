@@ -4,10 +4,10 @@
 
 import type { Component } from "vue";
 import {
-  Clipboard, Clock, Cloud, Copy, Download, Ellipsis, File, FileText, Folder, FolderInput, FolderPlus,
+  Archive, Clipboard, Clock, Cloud, Copy, Download, Ellipsis, File, FileText, Folder, FolderInput, FolderPlus,
   FolderTree, Grid2x2, HardDriveUpload, House, Image, Info, Layers, LayoutGrid, LayoutList, List,
-  MemoryStick, Music, PencilLine, Plug, Search, Server, Share2, SlidersHorizontal, Smartphone,
-  Trash2, Video, Wifi,
+  MemoryStick, MessageCircle, Music, PencilLine, Plug, Search, Server, Share2, SlidersHorizontal, Smartphone,
+  Scan, Trash2, Video, Weight, Wifi,
 } from "lucide-vue-next";
 import type { Art } from "../../lib/pixels";
 
@@ -28,6 +28,10 @@ export const LINES: Partial<Record<Art, Component>> = {
   doc: FileText,
   download: Download,
   apps: LayoutGrid,
+  screenshot: Scan,
+  chat: MessageCircle,
+  large: Weight,
+  archive: Archive,
   sd: MemoryStick,
   phone: Smartphone,
   nas: Server,
