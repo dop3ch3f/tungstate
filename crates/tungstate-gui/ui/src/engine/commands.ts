@@ -233,6 +233,8 @@ export const search = {
   /** Names with every typed word starting a word in them, folders first,
    *  at most a thousand, picked in `order`. */
   find: (query: string, hidden: boolean, order: T.Order) => invoke<T.Matches>("find_names", { query, hidden, order }),
+  /** What a folder's space is made of, from the same index. */
+  map: (path: string) => invoke<T.FolderMap>("map_folder", { path }),
 };
 
 /** What the add-connection form asks of the network. */

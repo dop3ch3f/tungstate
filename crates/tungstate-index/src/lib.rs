@@ -12,6 +12,9 @@
 //! which already knows every file; a desktop can feed it from a walk.
 //! Each file arrives with a `key` that names it to whatever fed it, so a
 //! renamed file replaces its old row instead of joining it.
+//!
+//! It answers two questions: which names match a word ([`NameIndex::find`]),
+//! and what a folder's space is made of ([`NameIndex::sizes`], in `sizes.rs`).
 
 use std::collections::HashSet;
 use std::path::Path;
@@ -21,7 +24,7 @@ use rusqlite::{Connection, OptionalExtension, params};
 
 /// Bumped when the tables change. A file at any other version is emptied and
 /// rebuilt rather than migrated: it is a cache.
-const SCHEMA: i64 = 1;
+const SCHEMA: i64 = 2;
 
 /// The first answer to a search, and the most a window can usefully show.
 pub const MOST: usize = 1000;
@@ -390,6 +393,8 @@ const TABLES: &str = "
         size     INTEGER NOT NULL,
         modified INTEGER
     );
+    -- A folder's contents are one range of paths, for the storage map.
+    CREATE INDEX names_path ON names (path);
     CREATE VIRTUAL TABLE names_fts USING fts5(
         words, content = 'names', content_rowid = 'id',
         tokenize = 'unicode61 remove_diacritics 2', prefix = '2 3'
@@ -469,6 +474,9 @@ pub fn match_expr(query: &str) -> Option<String> {
         .collect();
     (!terms.is_empty()).then(|| terms.join(" "))
 }
+
+mod sizes;
+pub use sizes::{KINDS, Kind, Share, Sizes};
 
 #[cfg(test)]
 mod tests;

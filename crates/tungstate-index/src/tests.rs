@@ -211,3 +211,57 @@ fn hidden_means_a_dot_anywhere_in_the_path() {
     assert!(hidden("/s/Download/.nomedia"));
     assert!(!hidden("/s/Download/a.b.c"));
 }
+
+#[test]
+fn sizes_split_a_folder_by_the_folders_inside_it() {
+    let index = NameIndex::open_in_memory().unwrap();
+    index
+        .put(&[
+            file("1", "/s/DCIM/Camera/a.jpg", 300, 1),
+            file("2", "/s/DCIM/Camera/b.mp4", 900, 1),
+            file("3", "/s/DCIM/Screenshots/c.png", 100, 1),
+            file("4", "/s/DCIM/loose.jpg", 50, 1),
+            file("5", "/s/Download/d.zip", 400, 1),
+            // A sibling whose name starts the same must not be counted in.
+            file("6", "/s/DCIMx/e.jpg", 999, 1),
+            folder("7", "/s/DCIM/Empty"),
+        ])
+        .unwrap();
+    let dcim = index.sizes("/s/DCIM/", 10).unwrap();
+    assert_eq!(dcim.total.bytes, 1350);
+    assert_eq!(dcim.total.files, 4);
+    let names: Vec<(&str, u64)> = dcim
+        .folders
+        .iter()
+        .map(|f| (f.name.as_str(), f.bytes))
+        .collect();
+    assert_eq!(names, [("Camera", 1200), ("Screenshots", 100)]);
+    assert_eq!(dcim.folders[0].path, "/s/DCIM/Camera");
+    assert_eq!(dcim.folders[0].mostly(), Kind::Video);
+    assert_eq!((dcim.loose.bytes, dcim.loose.files), (50, 1));
+    assert_eq!(dcim.rest_count, 0);
+}
+
+#[test]
+fn sizes_take_the_small_folders_together_past_the_cap() {
+    let index = NameIndex::open_in_memory().unwrap();
+    let batch: Vec<Named> = (1..=5)
+        .map(|n| file(&n.to_string(), &format!("/s/f{n}/x.txt"), n * 10, 1))
+        .collect();
+    index.put(&batch).unwrap();
+    let top = index.sizes("/s", 2).unwrap();
+    let names: Vec<&str> = top.folders.iter().map(|f| f.name.as_str()).collect();
+    assert_eq!(names, ["f5", "f4"]);
+    assert_eq!((top.rest_count, top.rest.bytes, top.rest.files), (3, 60, 3));
+    assert_eq!(top.total.bytes, 150);
+    assert_eq!(top.rest.mostly(), Kind::Document);
+}
+
+#[test]
+fn a_file_is_its_ending() {
+    assert_eq!(Kind::of("IMG_1.HEIC"), Kind::Image);
+    assert_eq!(Kind::of("clip.mp4"), Kind::Video);
+    assert_eq!(Kind::of("old.apk"), Kind::Archive);
+    assert_eq!(Kind::of("README"), Kind::Other);
+    assert_eq!(Share::default().mostly(), Kind::Other);
+}

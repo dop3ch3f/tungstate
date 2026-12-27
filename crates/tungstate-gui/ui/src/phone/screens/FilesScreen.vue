@@ -7,6 +7,7 @@
 import { computed, nextTick, ref, watch } from "vue";
 import FilesHome from "../files/FilesHome.vue";
 import FileWindow from "../files/FileWindow.vue";
+import MapWindow from "../files/MapWindow.vue";
 import { useConnections } from "../../state/useConnections";
 import { CATEGORIES, HOME_LOOK, folderLook, type Look } from "../lib/look";
 import { nameOf, topOf } from "../lib/paths";
@@ -30,6 +31,11 @@ function face(p: Place, i: number): Face {
   if (p.kind === "category") {
     const c = CATEGORIES.find((x) => x.id === p.category)!;
     return { art: c.art, tint: c.tint, light: false, name: c.label, on: "This phone" };
+  }
+  if (p.kind === "map") {
+    const top = topOf(p.path, store.tops.value);
+    const atTop = top && p.path.replace(/\/+$/, "") === top.path.replace(/\/+$/, "");
+    return { art: "map", tint: "var(--tint-home)", light: false, name: atTop ? top.label : nameOf(p.path), on: "Storage map" };
   }
   if (p.kind === "search") return { art: "search", tint: "var(--tint-home)", light: false, name: p.query.trim() || "Search", on: "This phone" };
   const look = folderLook(p.path, store.volumes.value, schemeOf);
@@ -61,6 +67,7 @@ watch([w.active, () => w.wins.value.length], () => void nextTick(() => {
     <button class="add" aria-label="New tab" :disabled="w.wins.value.length >= w.max" @click="w.newTab()">+</button>
   </div>
   <FilesHome v-if="w.win.value.place.kind === 'home'" />
+  <MapWindow v-else-if="w.win.value.place.kind === 'map'" />
   <FileWindow v-else />
 </template>
 

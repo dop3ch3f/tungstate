@@ -144,6 +144,30 @@ function findNames(query: string): T.Matches {
   return { total: entries.length, entries };
 }
 const indexReading = params.get("index") === "reading";
+/** The storage map's fake phone: a few big folders at the top, DCIM inside,
+ *  and made-up years anywhere else. */
+const MAP_KIDS: Record<string, [string, number, T.FileKind][]> = {
+  [SD]: [
+    ["DCIM", 31, "image"], ["Android", 9.4, "video"], ["Movies", 6.2, "video"], ["Download", 4.1, "archive"],
+    ["Pictures", 2.4, "image"], ["Music", 2.2, "audio"], ["WhatsApp", 1.1, "image"], ["Documents", 0.9, "document"],
+    ["Telegram", 0.6, "video"], ["Podcasts", 0.4, "audio"], ["Recordings", 0.2, "audio"], ["Notifications", 0.05, "audio"],
+  ],
+  [`${SD}/DCIM`]: [["Camera", 29.2, "image"], ["Screenshots", 1.3, "image"], [".thumbnails", 0.5, "image"]],
+};
+function mapOf(path: string): T.FolderMap {
+  const block = (name: string, where: string, gb: number, kind: T.FileKind): T.MapBlock => {
+    const bytes = Math.round(gb * GB);
+    return { name, path: where, bytes, files: Math.max(1, Math.round(gb * 310)), mostly: kind, kinds: [[kind, Math.round(bytes * 0.86)], ["other", bytes - Math.round(bytes * 0.86)]] };
+  };
+  const kids = MAP_KIDS[path] ?? [["2026", 3.1, "image"], ["2025", 2.2, "image"], ["2024", 1.4, "video"], ["Edits", 0.3, "image"]];
+  const folders = kids.map(([n, gb, k]) => block(n, `${path}/${n}`, gb, k));
+  const loose = block("", path, 0.03, "document");
+  const rest = block("", path, path === SD ? 0.12 : 0, "other");
+  const all = [...folders, loose, rest];
+  const total = { ...block("", path, 0, "image"), bytes: all.reduce((n, b) => n + b.bytes, 0), files: all.reduce((n, b) => n + b.files, 0) };
+  total.kinds = [["image", Math.round(total.bytes * 0.55)], ["video", Math.round(total.bytes * 0.3)], ["audio", Math.round(total.bytes * 0.06)], ["archive", Math.round(total.bytes * 0.05)], ["document", Math.round(total.bytes * 0.02)], ["other", Math.round(total.bytes * 0.02)]];
+  return { total, folders, loose, rest, rest_count: path === SD ? 14 : 0 };
+}
 const tally = (gb: number, count: number): T.Tally => ({ count, bytes: Math.round(gb * GB) });
 let filesAccess: T.PhotoAccess = params.get("files") === "ask" ? "ask" : "full";
 
@@ -235,6 +259,7 @@ function answer(cmd: string, a: Record<string, unknown>): unknown {
     }
     case "volumes": return VOLUMES;
     case "index_state": case "index_refresh": return { files: indexReading ? 0 : 248_113, building: indexReading, read: indexReading ? 42_000 : 0 } satisfies T.IndexState;
+    case "map_folder": return mapOf(String(a.path));
     case "find_names": return findNames(indexReading ? "" : String(a.query));
     case "plugin:photos|files_access": return filesAccess;
     case "plugin:photos|ask_files": filesAccess = "full"; return filesAccess;
@@ -380,7 +405,12 @@ if (params.has("busy")) {
 const tab = params.get("tab") as Tab | null;
 if (tab) usePhoneNav().go(tab);
 const opening = params.get("open");
-if (opening) useWindows().go(opening.startsWith("category:") ? { kind: "category", category: opening.slice(9) as T.Category } : { kind: "folder", path: opening });
+if (opening)
+  useWindows().go(
+    opening.startsWith("category:") ? { kind: "category", category: opening.slice(9) as T.Category }
+    : opening.startsWith("map:") ? { kind: "map", path: opening.slice(4) }
+    : { kind: "folder", path: opening },
+  );
 // `?view=list|detailed|tiles`.
 const view = params.get("view");
 if (view === "list" || view === "detailed" || view === "tiles") useWindows().setView(view);

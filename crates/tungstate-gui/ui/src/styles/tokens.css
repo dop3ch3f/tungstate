@@ -54,6 +54,9 @@
   --raw-kind-shot: #5fd3c4;
   --raw-kind-chat: #6ccf8e;
   --raw-kind-large: #f2c94c;
+  /* The storage map's "anything else", and the space no app may look into. */
+  --raw-kind-other: #c4cad4;
+  --raw-kind-system: #9aa1ad;
 
   /* What they mean. Everything else in the project uses these. */
   --field: var(--raw-window);

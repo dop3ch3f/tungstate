@@ -343,6 +343,32 @@ export interface IndexState {
   read: number;
 }
 
+/** What a file is, for the storage map's colours. */
+export type FileKind = "image" | "video" | "audio" | "document" | "archive" | "other";
+
+/** One block on the storage map: a folder, the loose files, or the rest. */
+export interface MapBlock {
+  name: string;
+  path: string;
+  bytes: number;
+  files: number;
+  mostly: FileKind;
+  /** Bytes of each kind present, biggest kinds first is not promised. */
+  kinds: [FileKind, number][];
+}
+
+/** A folder on the storage map. */
+export interface FolderMap {
+  total: MapBlock;
+  /** The biggest folders inside, one by one, biggest first. */
+  folders: MapBlock[];
+  /** Files directly inside it. */
+  loose: MapBlock;
+  /** The smaller folders past those, together. */
+  rest: MapBlock;
+  rest_count: number;
+}
+
 /** A search's first matches, and how many there are in all. */
 export interface Matches {
   total: number;

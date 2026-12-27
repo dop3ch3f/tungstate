@@ -10,7 +10,7 @@ export type Art =
   | "photo" | "file"
   // The phone's file manager (docs/mobile/approved-files/).
   | "video" | "music" | "doc" | "download" | "apps" | "sd" | "phone" | "search" | "more"
-  | "screenshot" | "chat" | "large" | "archive"
+  | "screenshot" | "chat" | "large" | "archive" | "map"
   | "copy" | "move" | "trash" | "rename" | "share" | "new-folder" | "list" | "grid" | "nas"
   | "cloud" | "organise" | "clipboard" | "detail" | "info" | "wifi"
   | "no-folders" | "no-runs" | "no-pairs" | "no-connections" | "no-archives" | "nothing-found"
@@ -210,6 +210,17 @@ const SECTIONS: Record<string, string[]> = {
     ".x....x.",
     ".x....x.",
     ".xxxxxx.",
+  ],
+  // The storage map: a square cut into blocks, as the map is.
+  "map": [
+    "xxxxxxxx",
+    "x..x...x",
+    "x..x...x",
+    "x..xxxxx",
+    "xxxx.x.x",
+    "x..x.x.x",
+    "x..x.x.x",
+    "xxxxxxxx",
   ],
   "sd": [
     "..xxxxx.",

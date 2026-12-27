@@ -5,7 +5,7 @@
 import type { Component } from "vue";
 import {
   Archive, Clipboard, Clock, Cloud, Copy, Download, Ellipsis, File, FileText, Folder, FolderInput, FolderPlus,
-  FolderTree, Grid2x2, HardDriveUpload, House, Image, Info, Layers, LayoutGrid, LayoutList, List,
+  FolderTree, Grid2x2, HardDriveUpload, House, Image, Info, Layers, LayoutDashboard, LayoutGrid, LayoutList, List,
   MemoryStick, MessageCircle, Music, PencilLine, Plug, Search, Server, Share2, SlidersHorizontal, Smartphone,
   Scan, Trash2, Video, Weight, Wifi,
 } from "lucide-vue-next";
@@ -32,6 +32,7 @@ export const LINES: Partial<Record<Art, Component>> = {
   chat: MessageCircle,
   large: Weight,
   archive: Archive,
+  map: LayoutDashboard,
   sd: MemoryStick,
   phone: Smartphone,
   nas: Server,

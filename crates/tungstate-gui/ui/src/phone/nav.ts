@@ -8,10 +8,13 @@ import { ref } from "vue";
 export type Tab = "files" | "free" | "dupes" | "organise" | "settings" | "connections";
 
 const tab = ref<Tab>("files");
+/** A folder another screen asked Duplicates to look in (the storage map's
+ *  "Find duplicates here"); Duplicates takes it and clears it. */
+const lookIn = ref<string | null>(null);
 
 /** The tab bar entry that is current for a page. */
 export const tabOf = (page: Tab): Tab => (page === "connections" ? "settings" : page);
 
 export function usePhoneNav() {
-  return { tab, go: (to: Tab) => (tab.value = to) };
+  return { tab, lookIn, go: (to: Tab) => (tab.value = to) };
 }

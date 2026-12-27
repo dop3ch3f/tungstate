@@ -19,9 +19,14 @@ onMounted(async () => {
   const offered = placesUnder(internal.path, props.wanted);
   // Asked together: five quick listings rather than five in a row.
   const there = await Promise.all(offered.map((p) => transfers.browse(p.path).then(() => true, () => false)));
-  places.value = offered
-    .filter((_, i) => there[i])
-    .map((p) => ({ ...p, where: p.path === internal.path ? internal.label : `${internal.label} › ${p.path.slice(internal.path.length + 1).split("/").join(" › ")}` }));
+  const where = (path: string) => (path === internal.path ? internal.label : `${internal.label} › ${path.slice(internal.path.length + 1).split("/").join(" › ")}`);
+  places.value = offered.filter((_, i) => there[i]).map((p) => ({ ...p, where: where(p.path) }));
+  // A folder handed over by another screen leads the list, chosen.
+  const asked = props.modelValue;
+  if (asked && !places.value.some((p) => p.path === asked)) {
+    const up = asked.slice(0, asked.lastIndexOf("/"));
+    places.value.unshift({ label: asked.slice(asked.lastIndexOf("/") + 1), path: asked, where: where(up) });
+  }
   if (!props.modelValue && places.value[0]) emit("update:modelValue", places.value[0].path);
 });
 </script>

@@ -149,6 +149,11 @@ function within(path: string): string {
           </span>
           <span class="chev" aria-hidden="true">›</span>
         </button>
+        <button v-if="store.access.value === 'full'" class="row tight" @click="w.go({ kind: 'map', path: store.volumes.value[0]!.path })">
+          <PTile art="map" tint="var(--tint-home)" :size="40" />
+          <span class="text"><b>Storage map</b><span class="quiet">See which folders take the most space</span></span>
+          <span class="chev" aria-hidden="true">›</span>
+        </button>
       </div>
 
       <p v-if="unlock.sold.value && unlock.state.value === 'trial'" class="day"><PIcon of="history" :size="16" />{{ standingLine(unlock.view.value!, unlock.now.value) }}</p>

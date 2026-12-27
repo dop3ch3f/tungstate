@@ -3470,6 +3470,7 @@ pub fn run() {
             search::index_state,
             search::index_refresh,
             search::find_names,
+            search::map_folder,
             previews::fetch_copy,
             network::connection_shares,
             freeup::free_up_start,

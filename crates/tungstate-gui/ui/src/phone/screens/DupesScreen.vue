@@ -5,12 +5,13 @@
      emptied for good. The desktop's own scan and clear-out (useDupes), drawn
      for a phone. Android only for now: an iPhone app cannot see these folders. -->
 <script setup lang="ts">
-import { computed, onMounted, ref, shallowRef } from "vue";
+import { computed, onMounted, ref, shallowRef, watch } from "vue";
 import { dupes, files } from "../../engine/commands";
 import type { DupeCopy, DupeRow, PastRun } from "../../engine/types";
 import { ago, bytes, plural } from "../../lib/format";
 import { attachDupeStream, useDupes } from "../../state/useDupes";
 import { useBack } from "../lib/back";
+import { usePhoneNav } from "../nav";
 import { childOf, nameOf, parentOf, placeName } from "../lib/paths";
 import { isLocked } from "../lib/unlock";
 import { useStorage } from "../state/useStorage";
@@ -26,6 +27,14 @@ const d = useDupes();
 const store = useStorage();
 const unlock = useUnlock();
 const where = ref<string | null>(null);
+const nav = usePhoneNav();
+// Sent here to look in one folder: start over there, unless a search is on.
+watch(nav.lookIn, (folder) => {
+  if (!folder) return;
+  nav.lookIn.value = null;
+  if (d.phase.value === "found" || d.phase.value === "done") d.again();
+  where.value = folder;
+}, { immediate: true });
 const past = shallowRef<PastRun[]>([]);
 const said = ref<string | null>(null);
 const sheet = ref<"empty" | null>(null);

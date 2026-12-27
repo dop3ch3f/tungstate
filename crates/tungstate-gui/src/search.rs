@@ -17,7 +17,7 @@ use std::time::{Duration, Instant};
 
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State};
-use tungstate_index::{Ask, MOST, NameIndex, Order};
+use tungstate_index::{Ask, KINDS, MOST, NameIndex, Order, Share};
 
 use crate::App;
 
@@ -163,6 +163,69 @@ pub(crate) fn find_names(
                 modified: h.modified,
             })
             .collect(),
+    })
+}
+
+/// The storage map shows this many folders one by one; past it, a tile would
+/// be too thin to tap, so the rest are drawn as one.
+const MAP_MOST: usize = 40;
+
+/// One block on the storage map.
+#[derive(Debug, Clone, Serialize)]
+pub(crate) struct Block {
+    name: String,
+    path: String,
+    bytes: u64,
+    files: u64,
+    /// The kind with the most bytes, for the block's colour.
+    mostly: &'static str,
+    /// Bytes of each kind, by name, for the block's details.
+    kinds: Vec<(&'static str, u64)>,
+}
+
+impl From<&Share> for Block {
+    fn from(share: &Share) -> Self {
+        Self {
+            name: share.name.clone(),
+            path: share.path.clone(),
+            bytes: share.bytes,
+            files: share.files,
+            mostly: share.mostly().name(),
+            kinds: KINDS
+                .iter()
+                .zip(share.kinds)
+                .filter(|&(_, bytes)| bytes > 0)
+                .map(|(k, bytes)| (k.name(), bytes))
+                .collect(),
+        }
+    }
+}
+
+/// A folder on the storage map: its whole, and its parts.
+#[derive(Debug, Clone, Serialize)]
+pub(crate) struct FolderMap {
+    total: Block,
+    folders: Vec<Block>,
+    loose: Block,
+    rest: Block,
+    rest_count: usize,
+}
+
+/// What `path`'s space is made of, from the name index.
+#[tauri::command(async)]
+pub(crate) fn map_folder(path: String, state: State<'_, App>) -> Result<FolderMap, String> {
+    let index = state
+        .search
+        .index
+        .as_ref()
+        .ok_or("The storage map isn't available: there was no room for its index.")?;
+    let sizes = index.sizes(&path, MAP_MOST).map_err(|e| e.to_string())?;
+    Ok(FolderMap {
+        total: Block::from(&sizes.total),
+        folders: sizes.folders.iter().map(Block::from).collect(),
+        loose: Block::from(&sizes.loose),
+        rest: Block::from(&sizes.rest),
+        rest_count: sizes.rest_count,
     })
 }
 

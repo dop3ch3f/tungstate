@@ -15,7 +15,8 @@ export type Place =
   | { kind: "home" }
   | { kind: "folder"; path: string }
   | { kind: "category"; category: Category }
-  | { kind: "search"; query: string };
+  | { kind: "search"; query: string }
+  | { kind: "map"; path: string };
 
 export type Sort = "newest" | "oldest" | "name" | "largest";
 export type { View };
