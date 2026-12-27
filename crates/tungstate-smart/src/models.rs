@@ -7,7 +7,7 @@
 //! swapped file is refused before it is ever loaded.
 
 use std::fs::{self, File, OpenOptions};
-use std::io::{Read, Seek, Write};
+use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -121,10 +121,13 @@ fn fetch_one(
     mut progress: impl FnMut(u64),
 ) -> Result<()> {
     let part = part_of(dir, model);
+    // Not `append`: Windows refuses to truncate an append-only handle, and a
+    // host that ignores the range needs the part emptied.
     let mut file = OpenOptions::new()
         .create(true)
-        .append(true)
+        .truncate(false)
         .read(true)
+        .write(true)
         .open(&part)
         .map_err(|e| fail("start the download", &e))?;
     let mut got = file
@@ -156,6 +159,9 @@ fn fetch_one(
             .map_err(|e| fail("restart the download", &e))?;
         got = 0;
     }
+    // Without `append` the file opens at 0; carry on after the bytes already kept.
+    file.seek(SeekFrom::Start(got))
+        .map_err(|e| fail("start the download", &e))?;
     progress(got);
 
     let mut buffer = vec![0; 64 * 1024];
@@ -177,6 +183,7 @@ fn fetch_one(
     file.flush().map_err(|e| fail("save the download", &e))?;
 
     if got != model.bytes || hash(&mut file)? != model.blake3 {
+        drop(file);
         let _ = fs::remove_file(&part);
         return Err(SmartError::Model(
             "The download arrived damaged and was thrown away. Try again.".into(),
