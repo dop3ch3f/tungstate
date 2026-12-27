@@ -3479,6 +3479,7 @@ pub fn run() {
             fileops::make_folder,
             fileops::rename_entry,
             fileops::delete_entries,
+            fileops::clear_files,
             freeup::free_up_stop,
             freeup::free_up_clear,
             unlock_status,

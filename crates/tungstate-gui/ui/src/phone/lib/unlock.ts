@@ -5,7 +5,7 @@ import type { Standing, UnlockView } from "../../engine/types";
 import type { Plain } from "./errors";
 
 /** The tools a free day or a purchase opens. */
-export type Tool = "move" | "copy" | "free up" | "duplicates" | "organise";
+export type Tool = "move" | "copy" | "free up" | "old files" | "duplicates" | "organise";
 
 /** `named` starts the sentence, `then` ends the button: "Start free day and
  *  move". The tool goes ahead as soon as the day starts. */
@@ -13,6 +13,7 @@ export const TOOLS: Record<Tool, { named: string; then: string }> = {
   move: { named: "Move", then: "move" },
   copy: { named: "Copy", then: "copy" },
   "free up": { named: "Free up", then: "free up" },
+  "old files": { named: "Old chat files", then: "clear them" },
   duplicates: { named: "Duplicates", then: "clear" },
   organise: { named: "Organise", then: "organise" },
 };

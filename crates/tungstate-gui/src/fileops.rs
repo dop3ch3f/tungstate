@@ -160,6 +160,55 @@ fn delete_in(paths: &[String], journal: &Journal) -> Result<usize, String> {
     Ok(gone)
 }
 
+/// How a clear-out went: what went, the space it freed, and what stayed.
+#[derive(Debug, Default, serde::Serialize)]
+pub(crate) struct Cleared {
+    pub removed: usize,
+    pub bytes: u64,
+    pub failed: usize,
+    /// Why the first that stayed did, to show as it is.
+    pub problem: Option<String>,
+}
+
+/// Free up's old-files clear-out: delete these files for good, a paid tool.
+/// Unlike [`delete_entries`] it goes on past one that fails, since a list of
+/// hundreds should not stop at the first a chat app still has open; and it
+/// takes files only, so a stray folder in the list cannot take its contents.
+#[tauri::command(async)]
+pub(crate) fn clear_files(paths: Vec<String>, state: State<'_, App>) -> Result<Cleared, String> {
+    state.paid.require(&state.journal)?;
+    Ok(clear_in(&paths, &state.journal))
+}
+
+fn clear_in(paths: &[String], journal: &Journal) -> Cleared {
+    let mut cleared = Cleared::default();
+    for path in paths {
+        match clear_one(path, journal) {
+            Ok(bytes) => {
+                cleared.removed += 1;
+                cleared.bytes += bytes;
+            }
+            Err(e) => {
+                cleared.failed += 1;
+                cleared.problem.get_or_insert(e);
+            }
+        }
+    }
+    cleared
+}
+
+fn clear_one(path: &str, journal: &Journal) -> Result<u64, String> {
+    let (end, name) = split(path, journal)?;
+    let backend = backend_for(&end, journal)?;
+    let meta = backend.stat(Path::new(&name)).map_err(describe)?;
+    if meta.is_dir {
+        return Err(format!("{name} is a folder, and only files are cleared"));
+    }
+    let removed = op(OpKind::Remove, Some(Location::within(&end, &name)), None);
+    step(journal, &removed, || backend.remove_file(Path::new(&name)))?;
+    Ok(meta.len)
+}
+
 /// A folder and everything in it, deepest first, one journaled step per
 /// file and folder. Counts files and folders alike.
 ///
@@ -250,6 +299,28 @@ mod tests {
         assert!(!folder.exists());
         assert!(root.path().join("keep.txt").exists());
         assert_eq!(j.recent(10).unwrap().len(), 4);
+        assert!(j.incomplete().unwrap().is_empty());
+    }
+
+    #[test]
+    fn a_clear_out_goes_past_what_fails_and_never_takes_a_folder() {
+        let root = tempfile::tempdir().unwrap();
+        std::fs::write(root.path().join("old.jpg"), b"12345").unwrap();
+        std::fs::write(root.path().join("older.mp4"), b"123").unwrap();
+        std::fs::create_dir_all(root.path().join("Sent")).unwrap();
+        std::fs::write(root.path().join("Sent/keep.jpg"), b"k").unwrap();
+        let j = journal();
+
+        let paths = ["old.jpg", "gone.jpg", "Sent", "older.mp4"].map(|p| at(root.path(), p));
+        let cleared = clear_in(&paths, &j);
+        assert_eq!((cleared.removed, cleared.bytes, cleared.failed), (2, 8, 2));
+        assert!(cleared.problem.is_some());
+        assert!(!root.path().join("old.jpg").exists());
+        assert!(!root.path().join("older.mp4").exists());
+        assert!(
+            root.path().join("Sent/keep.jpg").exists(),
+            "a folder is never cleared"
+        );
         assert!(j.incomplete().unwrap().is_empty());
     }
 

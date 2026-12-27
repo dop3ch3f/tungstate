@@ -11,6 +11,8 @@ import { usePhoneNav } from "../nav";
 import { CHECKS } from "../lib/checks";
 import { standingLine } from "../lib/unlock";
 import { useFreeUp } from "../state/useFreeUp";
+import { useOldFiles } from "../state/useOldFiles";
+import { MONTHS, monthsLabel } from "../lib/oldfiles";
 import { useUnlock } from "../state/useUnlock";
 import { useWindows } from "../state/useWindows";
 import { useTheme } from "../../state/useTheme";
@@ -23,6 +25,7 @@ import PTrouble from "../ui/PTrouble.vue";
 const nav = usePhoneNav();
 const conns = useConnections();
 const run = useFreeUp();
+const old = useOldFiles();
 const w = useWindows();
 const unlock = useUnlock();
 const theme = useTheme();
@@ -108,6 +111,11 @@ async function visit(url: string) {
         <button v-for="c in CHECKS" :key="c.id" :class="{ on: run.check.value === c.id }" :aria-pressed="run.check.value === c.id" @click="run.setCheck(c.id)">{{ c.label }}</button>
       </div>
       <p class="says">{{ checkSays }}</p>
+      <b class="label">Old chat files start at</b>
+      <div class="seg ages">
+        <button v-for="m in MONTHS" :key="m" :class="{ on: old.startMonths.value === m }" :aria-pressed="old.startMonths.value === m" @click="old.setStart(m)">{{ monthsLabel(m) }}</button>
+      </div>
+      <p class="says">Free up lists chat files older than this. You can change it there each time.</p>
     </div>
 
     <h2>Files</h2>
@@ -158,6 +166,8 @@ h2 { margin: 20px 0 8px; font-size: 15px; font-weight: 800; }
 .seg button { flex: 1; min-height: 48px; font: inherit; font-size: 15px; font-weight: 700; color: var(--text); background: none; border: 0; border-right: var(--p-bw) solid var(--edge); }
 .seg button:last-child { border-right: 0; }
 .seg button.on { color: var(--p-on-ink); background: var(--p-on); }
+/* Four ages across a padded card: "3 months" wraps at the usual size. */
+.ages button { padding: 0 2px; font-size: 14px; white-space: nowrap; }
 .says { margin: 0 2px; font-size: 14px; line-height: 1.4; color: var(--text-quiet); }
 .pick { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 68px; padding: 10px 14px; font: inherit; text-align: left; color: var(--text); background: var(--panel); border: 0; border-bottom: var(--p-bw) solid var(--rule); }
 .pick:active { background: var(--surface-hover); }

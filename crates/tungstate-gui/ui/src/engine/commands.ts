@@ -256,6 +256,9 @@ export const files = {
   rename: (path: string, to: string) => invoke<string>("rename_entry", { path, to }),
   /** For good: there is no bin. Returns how many files and folders went. */
   remove: (paths: string[]) => invoke<number>("delete_entries", { paths }),
+  /** Free up's old-files clear-out: files only, a paid tool, and it goes on
+   *  past any that fail. */
+  clear: (paths: string[]) => invoke<T.ClearedFiles>("clear_files", { paths }),
 };
 
 /** Free up space: send photos to a connection, check each, then clear. */

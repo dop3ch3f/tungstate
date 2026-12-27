@@ -90,6 +90,25 @@ function gate() {
 }
 
 const GB = 1024 ** 3;
+const MB = 1024 ** 2;
+const PHONE = "/storage/emulated/0";
+const WA = `${PHONE}/Android/media/com.whatsapp/WhatsApp/Media`;
+const ago = (days: number) => Date.now() - days * 86_400_000;
+const chat = (path: string, size: number, days: number): T.StoredFile => ({ path, name: path.split("/").pop()!, size, modifiedMs: ago(days) });
+/** Free up's old chat files: statuses, sent and received, some too new to list. */
+const CHAT_FILES = {
+  whatsapp: [
+    chat(`${WA}/.Statuses/4f2a91c0d.mp4`, 14 * MB, 240), chat(`${WA}/.Statuses/9be1c55a0.jpg`, 0.4 * MB, 260),
+    chat(`${WA}/WhatsApp Video/Sent/VID-20250611-WA0007.mp4`, 48 * MB, 560), chat(`${WA}/WhatsApp Images/Sent/IMG-20250302-WA0012.jpg`, 1.8 * MB, 660),
+    chat(`${WA}/WhatsApp Video/VID-20250418-WA0003.mp4`, 92 * MB, 610), chat(`${WA}/WhatsApp Documents/Lease agreement.pdf`, 2.1 * MB, 410),
+    chat(`${WA}/WhatsApp Images/IMG-20250901-WA0044.jpg`, 2.6 * MB, 480), chat(`${WA}/WhatsApp Voice Notes/202536/PTT-20250902-WA0001.opus`, 0.3 * MB, 470),
+    chat(`${WA}/WhatsApp Images/IMG-20261220-WA0002.jpg`, 3 * MB, 7),
+  ],
+  business: [] as T.StoredFile[],
+  telegram: [chat(`${PHONE}/Telegram/Telegram Video/4_5872.mp4`, 130 * MB, 330), chat(`${PHONE}/Download/Telegram/slides.pdf`, 6 * MB, 300)],
+  signal: [] as T.StoredFile[],
+  downloads: [chat(`${PHONE}/Download/Telegram/slides.pdf`, 6 * MB, 300), chat(`${PHONE}/Download/android-studio.dmg`, 1.2 * GB, 400), chat(`${PHONE}/Download/boarding-pass.pdf`, 0.2 * MB, 200)],
+};
 const dir = (path: string, name: string): T.Entry => ({ name, path: `${path}/${name}`.replace(":/", ":"), is_dir: true, size: 0, modified: null });
 const file = (path: string, name: string, size: number): T.Entry => ({ name, path: `${path}/${name}`.replace(":/", ":"), is_dir: false, size, modified: null });
 const TREE: Record<string, T.Entry[]> = {
@@ -267,6 +286,7 @@ function answer(cmd: string, a: Record<string, unknown>): unknown {
       return { images: tally(12.4, 4120), videos: tally(31, 212), audio: tally(2.2, 480), documents: tally(0.84, 96), downloads: tally(4.1, 318), screenshots: tally(1.3, 840), large: tally(21, 38), archives: tally(9.6, 14),
         whatsapp: tally(6.8, 2210), business: tally(0, 0), telegram: tally(1.9, 312), signal: tally(0.2, 41) } satisfies T.Categories;
     case "plugin:photos|category_files": {
+      if (String(a.category) in CHAT_FILES) return CHAT_FILES[String(a.category) as keyof typeof CHAT_FILES];
       const all = (TREE[`${SD}/DCIM/Camera`] ?? []).filter((e) => !e.is_dir).map((e) => ({ path: e.path, name: e.name, size: e.size, modifiedMs: e.modified ?? 0 })) satisfies T.StoredFile[];
       return typeof a.first === "number" ? all.slice(0, a.first) : all;
     }
@@ -276,6 +296,16 @@ function answer(cmd: string, a: Record<string, unknown>): unknown {
     case "make_folder": return `${String(a.inside)}/${String(a.called)}`;
     case "rename_entry": return String(a.path);
     case "delete_entries": return (a.paths as string[]).length;
+    case "clear_files": {
+      gate();
+      const doomed = new Set(a.paths as string[]);
+      let bytes = 0;
+      for (const list of Object.values(CHAT_FILES)) {
+        for (const f of list) if (doomed.has(f.path)) bytes += f.size;
+        list.splice(0, list.length, ...list.filter((f) => !doomed.has(f.path)));
+      }
+      return { removed: doomed.size, bytes, failed: 0, problem: null } satisfies T.ClearedFiles;
+    }
     case "transfer_queue": return { running: null, waiting: [] } satisfies T.QueueView;
     // `?stranded`: a copy the phone closed Tungstate on, part-way.
     case "interrupted":

@@ -25,6 +25,9 @@ import PThumb from "../ui/PThumb.vue";
 import PButton from "../ui/PButton.vue";
 import PSheet from "../ui/PSheet.vue";
 import PTrouble from "../ui/PTrouble.vue";
+import FreeUpModes from "./FreeUpModes.vue";
+import OldFilesScreen from "./OldFilesScreen.vue";
+import { useOldFiles } from "../state/useOldFiles";
 
 const lib = usePhotos();
 const run = useFreeUp();
@@ -32,6 +35,7 @@ const conns = useConnections();
 const nav = usePhoneNav();
 const board = useClipboard();
 const w = useWindows();
+const old = useOldFiles();
 onMounted(() => {
   void lib.load();
   void conns.load();
@@ -106,7 +110,9 @@ async function land(destination: string): Promise<boolean> {
     <FileWindow v-else />
   </template>
 
+  <OldFilesScreen v-else-if="old.mode.value === 'chats'" />
   <PScreen v-else title="Free up space" :tile="{ art: 'drain', tint: 'var(--tint-drain)', light: true }">
+    <FreeUpModes />
     <div v-if="lib.access.value === 'ask'" class="card">
       <PTile art="drain" tint="var(--tint-drain)" light :size="48" />
       <b>Let Tungstate see your photos</b>

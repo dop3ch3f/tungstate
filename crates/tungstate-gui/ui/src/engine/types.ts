@@ -931,6 +931,14 @@ export type Categories = Record<Category, Tally>;
 /** The order a category's first few files are picked in. */
 export type Order = "newest" | "oldest" | "name" | "largest";
 
+/** How a clear-out of old files went. `problem` is why the first that stayed did. */
+export interface ClearedFiles {
+  removed: number;
+  bytes: number;
+  failed: number;
+  problem: string | null;
+}
+
 /** A file on the phone's shared storage, by its real path. */
 export interface StoredFile {
   path: string;
