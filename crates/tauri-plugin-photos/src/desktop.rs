@@ -4,7 +4,8 @@ use serde::de::DeserializeOwned;
 use tauri::{AppHandle, Runtime, plugin::PluginApi};
 
 use crate::{
-    Access, Asset, Categories, Category, Error, Filter, Order, Removed, Result, StoredFile, Summary,
+    Access, Asset, Categories, Category, Error, Filter, Network, Order, Removed, Result,
+    StoredFile, Summary,
 };
 
 pub fn init<R: Runtime, C: DeserializeOwned>(
@@ -160,5 +161,35 @@ impl<R: Runtime> Photos<R> {
     /// Always, as [`Photos::run_began`].
     pub fn ask_notifications(&self) -> Result<()> {
         Err(Error::NoLibrary)
+    }
+
+    /// # Errors
+    /// Always, as [`Photos::run_began`].
+    pub fn reading_began(&self, _notice: &crate::Notice) -> Result<()> {
+        Err(Error::NoLibrary)
+    }
+
+    /// # Errors
+    /// Always, as [`Photos::run_began`].
+    pub fn reading_progress(&self, _notice: &crate::Notice) -> Result<bool> {
+        Err(Error::NoLibrary)
+    }
+
+    /// # Errors
+    /// Always, as [`Photos::run_began`].
+    pub fn reading_ended(&self) -> Result<()> {
+        Err(Error::NoLibrary)
+    }
+
+    /// A desktop is taken to be on an unmetered line; it has no way to say.
+    ///
+    /// # Errors
+    /// Never; a `Result` as the phone's is.
+    #[allow(clippy::unnecessary_wraps)]
+    pub fn network(&self) -> Result<Network> {
+        Ok(Network {
+            online: true,
+            metered: false,
+        })
     }
 }

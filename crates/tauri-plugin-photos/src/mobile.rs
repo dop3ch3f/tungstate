@@ -7,8 +7,8 @@ use tauri::{
 };
 
 use crate::{
-    Access, Asset, Categories, Category, CategoryArgs, Filter, Insets, NamePage, NamesArgs, Notice,
-    NoticeAnswer, Order, PathsArgs, Removed, Result, StoredFile, Summary,
+    Access, Asset, Categories, Category, CategoryArgs, Filter, Insets, NamePage, NamesArgs,
+    Network, Notice, NoticeAnswer, Order, PathsArgs, Removed, Result, StoredFile, Summary,
 };
 
 #[cfg(target_os = "ios")]
@@ -299,6 +299,46 @@ impl<R: Runtime> Photos<R> {
     pub fn run_ended(&self) -> Result<()> {
         self.0.run_mobile_plugin::<()>("runEnded", ())?;
         Ok(())
+    }
+
+    /// Smart search's reading, started by hand, has begun: keep the app
+    /// running with the screen off and show `notice`, with a Pause button.
+    /// Its own notification and service, so it can run beside a transfer.
+    ///
+    /// # Errors
+    /// The phone's code failed. The reading runs regardless.
+    pub fn reading_began(&self, notice: &Notice) -> Result<()> {
+        self.0.run_mobile_plugin::<()>("readingBegan", notice)?;
+        Ok(())
+    }
+
+    /// Updates the reading's notification, and answers whether Pause was
+    /// pressed there since the last update.
+    ///
+    /// # Errors
+    /// The phone's code failed.
+    pub fn reading_progress(&self, notice: &Notice) -> Result<bool> {
+        Ok(self
+            .0
+            .run_mobile_plugin::<NoticeAnswer>("readingProgress", notice)?
+            .stop)
+    }
+
+    /// The reading is over or paused: take its notification away.
+    ///
+    /// # Errors
+    /// The phone's code failed.
+    pub fn reading_ended(&self) -> Result<()> {
+        self.0.run_mobile_plugin::<()>("readingEnded", ())?;
+        Ok(())
+    }
+
+    /// Whether the phone is online, and whether by the byte.
+    ///
+    /// # Errors
+    /// The phone's code failed.
+    pub fn network(&self) -> Result<Network> {
+        Ok(self.0.run_mobile_plugin("network", ())?)
     }
 
     /// Asks to show notifications (Android 13 and later), so a transfer kept

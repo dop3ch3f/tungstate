@@ -1,0 +1,32 @@
+[package]
+name = "tungstate-smart"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+rusqlite = { workspace = true }
+thiserror = { workspace = true }
+image = { workspace = true }
+blake3 = { workspace = true }
+tracing = { workspace = true }
+# Reading text in pictures, on `rten`: pure Rust, so nothing native to build
+# for each phone (docs/slices/f3a-tour.md). The models are downloaded, not
+# built in, and come as ONNX files.
+ocrs = { version = "0.14", default-features = false, features = ["onnx"] }
+rten = { version = "0.28", default-features = false, features = ["onnx_format"] }
+# Downloading the models: blocking, because the job that waits on it is a
+# plain thread, and rustls on `ring`, as the S3 and WebDAV client already is.
+reqwest = { version = "0.13", default-features = false, features = ["blocking", "rustls-no-provider"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+# Mozilla's roots, built in. reqwest otherwise asks the platform, which on
+# Android needs Java-side setup this app does not do.
+webpki-root-certs = "1"
+
+[dev-dependencies]
+tempfile = { workspace = true }
+
+[lints]
+workspace = true

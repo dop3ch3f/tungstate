@@ -215,6 +215,7 @@ class PhotosPlugin(private val activity: Activity) : Plugin(activity) {
   override fun load(webView: android.webkit.WebView) {
     super.load(webView)
     TransferKeeper.clearStale(activity)
+    ReadingKeeper.clearStale(activity)
   }
 
   // Commands arrive on the main thread. Reading the library and copying out
@@ -842,6 +843,46 @@ class PhotosPlugin(private val activity: Activity) : Plugin(activity) {
   fun runEnded(invoke: Invoke) {
     TransferKeeper.end(activity)
     invoke.resolve()
+  }
+
+  /** Smart search's reading, started by hand, has begun (ReadingKeeper). */
+  @Command
+  fun readingBegan(invoke: Invoke) {
+    val args = invoke.parseArgs(NoticeArgs::class.java)
+    try {
+      ReadingKeeper.begin(activity, args.notice())
+      invoke.resolve()
+    } catch (e: Exception) {
+      invoke.reject(e.message ?: "could not keep the reading going")
+    }
+  }
+
+  /** Shows how far, and answers `stop: true` if Pause was pressed there. */
+  @Command
+  fun readingProgress(invoke: Invoke) {
+    val args = invoke.parseArgs(NoticeArgs::class.java)
+    val ret = JSObject()
+    ret.put("stop", ReadingKeeper.update(activity, args.notice()))
+    invoke.resolve(ret)
+  }
+
+  @Command
+  fun readingEnded(invoke: Invoke) {
+    ReadingKeeper.end(activity)
+    invoke.resolve()
+  }
+
+  /** Online, and whether by the byte: smart search's models wait for an
+   *  unmetered network unless the person says otherwise. Metered is what
+   *  Android says, not "is it Wi-Fi": a phone's hotspot counts as metered. */
+  @Command
+  fun network(invoke: Invoke) {
+    val connectivity = activity.getSystemService(android.content.Context.CONNECTIVITY_SERVICE) as android.net.ConnectivityManager
+    val ret = JSObject()
+    val active = connectivity.activeNetwork
+    ret.put("online", active != null)
+    ret.put("metered", active == null || connectivity.isActiveNetworkMetered)
+    invoke.resolve(ret)
   }
 
   /** Asks to show notifications (13 and later), once, at the first transfer.

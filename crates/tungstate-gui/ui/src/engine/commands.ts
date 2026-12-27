@@ -237,6 +237,21 @@ export const search = {
   map: (path: string) => invoke<T.FolderMap>("map_folder", { path }),
 };
 
+/** Smart search: reading what is in each photo, on the phone. Changes arrive
+ *  as `smart://progress` while it fetches or reads. */
+export const smart = {
+  state: () => invoke<T.SmartState>("smart_state"),
+  /** On starts it fetching and reading while the app is open; off stops it. */
+  turn: (on: boolean) => invoke<T.SmartState>("smart_switch", { on }),
+  wifiOnly: (on: boolean) => invoke<T.SmartState>("smart_wifi_only", { on }),
+  /** Reads everything left, carrying on with the screen off. */
+  build: () => invoke<T.SmartState>("smart_build"),
+  /** Stops after the photo in hand, until started again. */
+  pause: () => invoke<T.SmartState>("smart_pause"),
+  /** Removes the models and what was read; only while it is off. */
+  remove: () => invoke<T.SmartState>("smart_remove"),
+};
+
 /** What the add-connection form asks of the network. */
 export const network = {
   /** Looks for file servers for a few seconds. Each one also arrives as

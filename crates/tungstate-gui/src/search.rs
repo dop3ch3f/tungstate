@@ -130,6 +130,53 @@ pub(crate) fn index_refresh(app: AppHandle, state: State<'_, App>) -> IndexState
     search.state()
 }
 
+/// Brings the index up to date and waits for it, for smart search, which
+/// reads the pictures it lists. Waits out a refresh already under way
+/// rather than starting a second. Answers whether it is now complete.
+pub(crate) fn bring_up_to_date(app: &AppHandle) -> bool {
+    let state = app.state::<App>();
+    let search = &state.search;
+    let Some(index) = &search.index else {
+        return false;
+    };
+    while search.building.swap(true, Ordering::AcqRel) {
+        std::thread::sleep(Duration::from_millis(200));
+    }
+    search.read.store(0, Ordering::Relaxed);
+    let done = refresh(app, index, &search.read)
+        .inspect_err(|error| {
+            tracing::warn!(%error, "the search index could not be brought up to date");
+        })
+        .is_ok();
+    *search
+        .last
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(Instant::now());
+    search.building.store(false, Ordering::Release);
+    let _ = app.emit("index://progress", search.state());
+    done
+}
+
+/// Every picture the name index lists, for smart search to read.
+pub(crate) fn pictures(app: &AppHandle) -> Result<Vec<tungstate_smart::Picture>, String> {
+    let state = app.state::<App>();
+    let index = state
+        .search
+        .index
+        .as_ref()
+        .ok_or("Smart search needs the file index, and there was no room for it.")?;
+    Ok(index
+        .pictures()
+        .map_err(|e| e.to_string())?
+        .into_iter()
+        .map(|hit| tungstate_smart::Picture {
+            path: hit.path,
+            size: hit.size,
+            modified: hit.modified,
+        })
+        .collect())
+}
+
 #[tauri::command(async)]
 pub(crate) fn find_names(
     query: String,

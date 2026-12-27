@@ -343,6 +343,27 @@ export interface IndexState {
   read: number;
 }
 
+/** Smart search, as Settings shows it. */
+export interface SmartState {
+  on: boolean;
+  wifiOnly: boolean;
+  /** Paused by hand: it does not read again until asked. */
+  paused: boolean;
+  doing: "idle" | "fetching" | "reading";
+  /** Started with Build index now: carries on with the screen off. */
+  kept: boolean;
+  /** Model bytes in hand, and needed in all. */
+  got: number;
+  need: number;
+  /** Photos read, of all of them. */
+  done: number;
+  total: number;
+  /** Why it is not running, in plain words. */
+  problem: string | null;
+  /** What its files take on the phone. */
+  bytes: number;
+}
+
 /** What a file is, for the storage map's colours. */
 export type FileKind = "image" | "video" | "audio" | "document" | "archive" | "other";
 

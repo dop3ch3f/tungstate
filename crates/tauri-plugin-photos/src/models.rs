@@ -193,6 +193,15 @@ pub struct Notice {
     pub waiting: bool,
 }
 
+/// How the phone is online, for downloads that wait for Wi-Fi.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Deserialize, Serialize)]
+pub struct Network {
+    /// Any network at all.
+    pub online: bool,
+    /// Charged by the byte, or capped: mobile data, or a hotspot that says so.
+    pub metered: bool,
+}
+
 /// The phone's answer to a progress update.
 #[derive(Debug, Clone, Copy, Default, Deserialize)]
 pub struct NoticeAnswer {

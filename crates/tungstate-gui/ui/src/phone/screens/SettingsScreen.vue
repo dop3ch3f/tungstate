@@ -15,10 +15,15 @@ import { useOldFiles } from "../state/useOldFiles";
 import { MONTHS, monthsLabel } from "../lib/oldfiles";
 import { useUnlock } from "../state/useUnlock";
 import { useWindows } from "../state/useWindows";
+import { useSmart } from "../state/useSmart";
+import { ACTION_LABEL, smartLine, type SmartAction } from "../lib/smart";
 import { useTheme } from "../../state/useTheme";
 import { LOOKS, TONES } from "../../lib/theme";
+import { bytes } from "../../lib/format";
+import PButton from "../ui/PButton.vue";
 import PRow from "../ui/PRow.vue";
 import PScreen from "../ui/PScreen.vue";
+import PSheet from "../ui/PSheet.vue";
 import PTile from "../ui/PTile.vue";
 import PTrouble from "../ui/PTrouble.vue";
 
@@ -29,12 +34,14 @@ const old = useOldFiles();
 const w = useWindows();
 const unlock = useUnlock();
 const theme = useTheme();
+const smart = useSmart();
 const SWATCH = { clean: "sw-clean", retro: "sw-retro", paper: "sw-paper" } as const;
 
 const version = ref<string | null>(null);
 let clock: ReturnType<typeof setInterval> | undefined;
 onMounted(() => {
   void conns.load();
+  void smart.load();
   unlock.clear();
   void getVersion().then((v) => (version.value = v)).catch(() => {});
   // The trial's "17 h left" counts down while Settings stays open.
@@ -50,6 +57,17 @@ const connectionsLine = computed(() => {
   return names.length <= 2 ? names.join(", ") : `${names.slice(0, 2).join(", ")} and ${names.length - 2} more`;
 });
 const checkSays = computed(() => CHECKS.find((c) => c.id === run.check.value)!.says);
+
+const smartNow = computed(() => smart.state.value);
+const line = computed(() => (smartNow.value ? smartLine(smartNow.value) : null));
+function press(action: SmartAction) {
+  void (action === "pause" ? smart.pause() : smart.build());
+}
+const removing = ref(false);
+async function removeSmart() {
+  await smart.remove();
+  removing.value = false;
+}
 
 const PAGES = {
   privacy: "https://ifeanyiibekie.com/tungstate/privacy/",
@@ -126,6 +144,40 @@ async function visit(url: string) {
       </button>
     </div>
 
+    <template v-if="smartNow">
+      <h2>Smart search</h2>
+      <PTrouble v-if="smart.trouble.value" :error="smart.trouble.value" />
+      <div class="list">
+        <button class="switchrow" role="switch" :aria-checked="smartNow.on" @click="smart.turn(!smartNow.on)">
+          <span class="text"><b>Read text in photos</b><span class="sub">So search finds a photo by a word in it. Done on this phone; nothing leaves it.</span></span>
+          <span class="switch" :class="{ on: smartNow.on }" aria-hidden="true"><i></i></span>
+        </button>
+        <template v-if="smartNow.on && line">
+          <div class="pad ruled" role="status">
+            <b class="label">{{ line.title }}</b>
+            <span v-if="line.part !== null" class="meter"><i :style="{ width: `${Math.round(line.part * 1000) / 10}%` }"></i></span>
+            <p v-if="line.says" class="says">{{ line.says }}</p>
+            <PButton v-for="(a, i) in line.actions" :key="a" :quiet="i > 0 || a === 'pause'" :busy="smart.busy.value" @press="press(a)">{{ ACTION_LABEL[a] }}</PButton>
+          </div>
+          <button class="switchrow ruled" role="switch" :aria-checked="smartNow.wifiOnly" @click="smart.wifiOnly(!smartNow.wifiOnly)">
+            <span class="text"><b>Download on Wi-Fi only</b><span class="sub">The text reader is a one-time {{ bytes(smartNow.need) }} download</span></span>
+            <span class="switch" :class="{ on: smartNow.wifiOnly }" aria-hidden="true"><i></i></span>
+          </button>
+        </template>
+        <PRow v-else-if="smartNow.bytes > 0" title="Remove its files" sub="The text reader and what it read" :end="bytes(smartNow.bytes)" chevron @press="removing = true" />
+      </div>
+    </template>
+
+    <PSheet
+      v-if="removing"
+      title="Remove smart search's files?"
+      says="Turning it back on downloads the text reader again and reads every photo again."
+      @close="removing = false"
+    >
+      <PButton tint="var(--bad)" :busy="smart.busy.value" @press="removeSmart">Remove</PButton>
+      <PButton quiet @press="removing = false">Keep them</PButton>
+    </PSheet>
+
     <template v-if="unlock.sold.value">
       <h2>Purchase</h2>
       <PTrouble v-if="unlock.trouble.value" :error="unlock.trouble.value.says" :detail="unlock.trouble.value.detail ?? undefined" />
@@ -195,9 +247,12 @@ h2 { margin: 20px 0 8px; font-size: 15px; font-weight: 800; }
 /* The desktop Toggle's shape at thumb size: an outlined slot, the knob slides. */
 .switch { flex: none; position: relative; width: 52px; height: 30px; background: var(--surface-raised, var(--panel)); border: 2px solid var(--p-box); border-radius: 999px; box-shadow: var(--lift); }
 .switch i { position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; background: var(--text); border-radius: 50%; transition: transform 0.12s ease; }
-/* Files' own colour: this is a Files setting. */
+/* Files' own colour: hidden files and smart search are both Files settings. */
 .switch.on { background: var(--tint-home); }
 .switch.on i { transform: translateX(22px); background: var(--tint-home-ink); }
+.ruled { border-top: var(--p-bw) solid var(--edge); }
+.meter { display: block; height: 12px; overflow: hidden; background: var(--panel); border: var(--p-bw) solid var(--edge); border-radius: 4px; }
+.meter i { display: block; height: 100%; background: var(--tint-home); }
 .note { margin: 0 2px 10px; font-size: 15px; font-weight: 700; line-height: 1.4; }
 .off { opacity: 0.55; }
 @media (prefers-reduced-motion: reduce) { .switch i { transition: none; } }

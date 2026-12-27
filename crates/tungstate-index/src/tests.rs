@@ -265,3 +265,31 @@ fn a_file_is_its_ending() {
     assert_eq!(Kind::of("README"), Kind::Other);
     assert_eq!(Share::default().mostly(), Kind::Other);
 }
+
+#[test]
+fn pictures_are_the_visible_images_newest_first() {
+    let index = NameIndex::open_in_memory().unwrap();
+    index
+        .put(&[
+            file("1", "/s/DCIM/Camera/IMG_1.jpg", 10, 100),
+            file("2", "/s/Pictures/Screenshots/shot.png", 20, 300),
+            file("3", "/s/Download/notes.pdf", 30, 400),
+            file("4", "/s/.thumbnails/1.jpg", 40, 500),
+            file("5", "/s/WhatsApp/Media/.Statuses/s.jpg", 50, 600),
+            folder("6", "/s/DCIM/old.jpg"),
+        ])
+        .unwrap();
+    let paths: Vec<String> = index
+        .pictures()
+        .unwrap()
+        .into_iter()
+        .map(|h| h.path)
+        .collect();
+    assert_eq!(
+        paths,
+        [
+            "/s/Pictures/Screenshots/shot.png",
+            "/s/DCIM/Camera/IMG_1.jpg"
+        ]
+    );
+}

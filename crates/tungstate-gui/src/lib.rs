@@ -24,6 +24,7 @@ mod ledger;
 mod network;
 mod previews;
 mod search;
+mod smart;
 mod sync;
 mod volumes;
 mod watching;
@@ -104,6 +105,8 @@ struct App {
     paid: entitlement::Paid,
     /// Every file's name on the phone, for the search on Files home.
     search: search::Search,
+    /// What is in each photo, read on the phone, for smart search.
+    smart: smart::Smart,
 }
 
 /// Work waiting for a worker, and whether a worker is there to take it.
@@ -346,6 +349,19 @@ static PHONE_DIRS: std::sync::OnceLock<PhoneDirs> = std::sync::OnceLock::new();
 #[cfg(mobile)]
 fn phone_dirs() -> Option<&'static PhoneDirs> {
     PHONE_DIRS.get()
+}
+
+/// Where smart search keeps its models and what it has read: the app's data
+/// folder, not the cache, because both take a long time to get back.
+fn smart_dir() -> Option<PathBuf> {
+    if let Some(path) = std::env::var_os("TUNGSTATE_JOURNAL") {
+        return Path::new(&path).parent().map(|dir| dir.join("smart"));
+    }
+    #[cfg(mobile)]
+    return phone_dirs().map(|dirs| dirs.data.join("smart"));
+    #[cfg(desktop)]
+    directories::ProjectDirs::from("dev", "tungstate", tungstate_journal::APP_DIR)
+        .map(|dirs| dirs.data_dir().join("smart"))
 }
 
 /// Where small pictures live between scans.
@@ -3352,6 +3368,7 @@ fn new_app(journal: Journal, watcher: Arc<watching::Watching>) -> App {
         ended: Mutex::new(None),
         paid: entitlement::Paid::default(),
         search: search::Search::open(cache_dir().as_deref()),
+        smart: smart::Smart::open(smart_dir()),
     }
 }
 
@@ -3463,7 +3480,20 @@ pub fn run() {
             });
             begin_watching_if_wanted(&app.handle().clone(), &watcher);
             following::restart(app.handle());
+            smart::opened(app.handle());
             Ok(())
+        })
+        // Smart search reads while the app is open; a run started by hand
+        // carries on behind the lock screen, the rest stop with the app.
+        .on_window_event(|window, event| {
+            #[cfg(mobile)]
+            match event {
+                tauri::WindowEvent::Suspended => smart::suspended(window.app_handle()),
+                tauri::WindowEvent::Resumed => smart::resumed(window.app_handle()),
+                _ => {}
+            }
+            #[cfg(desktop)]
+            let _ = (window, event);
         })
         .invoke_handler(tauri::generate_handler![
             network::discover,
@@ -3471,6 +3501,12 @@ pub fn run() {
             search::index_refresh,
             search::find_names,
             search::map_folder,
+            smart::smart_state,
+            smart::smart_switch,
+            smart::smart_wifi_only,
+            smart::smart_build,
+            smart::smart_pause,
+            smart::smart_remove,
             previews::fetch_copy,
             network::connection_shares,
             freeup::free_up_start,

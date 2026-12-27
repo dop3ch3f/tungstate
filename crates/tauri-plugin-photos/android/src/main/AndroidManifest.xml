@@ -43,5 +43,14 @@
         <receiver
             android:name="com.ifeanyiibekie.tungstate.photos.StopReceiver"
             android:exported="false" />
+        <!-- Smart search's reading, when started by hand: kept going with
+             the screen off, like a transfer, with its own notification. -->
+        <service
+            android:name="com.ifeanyiibekie.tungstate.photos.ReadingService"
+            android:foregroundServiceType="dataSync"
+            android:exported="false" />
+        <receiver
+            android:name="com.ifeanyiibekie.tungstate.photos.PauseReadingReceiver"
+            android:exported="false" />
     </application>
 </manifest>

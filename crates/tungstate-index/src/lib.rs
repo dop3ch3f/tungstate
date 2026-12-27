@@ -370,6 +370,42 @@ impl NameIndex {
             hits,
         })
     }
+
+    /// Every picture outside hidden folders, newest first: what smart search
+    /// reads. Picked by ending, as the storage map colours them, so one pass
+    /// over the names in Rust rather than a dozen `LIKE` patterns in SQL.
+    ///
+    /// # Errors
+    /// [`IndexError::Sqlite`].
+    pub fn pictures(&self) -> Result<Vec<Hit>> {
+        let conn = self.lock();
+        let mut statement = conn
+            .prepare(
+                "SELECT path, name, size, modified FROM names
+                 WHERE folder = 0 AND hidden = 0
+                 ORDER BY modified IS NULL, modified DESC",
+            )
+            .map_err(sql("listing pictures"))?;
+        let rows = statement
+            .query_map([], |row| {
+                Ok(Hit {
+                    path: row.get(0)?,
+                    name: row.get(1)?,
+                    folder: false,
+                    size: u64::try_from(row.get::<_, i64>(2)?).unwrap_or(0),
+                    modified: row.get(3)?,
+                })
+            })
+            .map_err(sql("listing pictures"))?;
+        let mut pictures = Vec::new();
+        for hit in rows {
+            let hit = hit.map_err(sql("reading pictures"))?;
+            if Kind::of(&hit.name) == Kind::Image {
+                pictures.push(hit);
+            }
+        }
+        Ok(pictures)
+    }
 }
 
 /// `words` is what is searched: the name, plus the parts hiding inside its

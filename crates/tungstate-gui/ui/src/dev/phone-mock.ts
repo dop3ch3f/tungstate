@@ -91,6 +91,23 @@ function gate() {
 
 const GB = 1024 ** 3;
 const MB = 1024 ** 2;
+/** Smart search, by `?smart=`: off, fetch, wifi, reading, kept, paused, done
+ *  or removable (off, with files left). Unset: on, part read, idle. */
+const smartScene = params.get("smart");
+const TEXT_READER = 12_212_656;
+let smartNow: T.SmartState = {
+  on: !["off", "removable"].includes(smartScene ?? ""),
+  wifiOnly: true,
+  paused: smartScene === "paused",
+  doing: smartScene === "fetch" ? "fetching" : smartScene === "reading" || smartScene === "kept" ? "reading" : "idle",
+  kept: smartScene === "kept",
+  got: smartScene === "fetch" ? 4_400_000 : smartScene === "wifi" || smartScene === "off" ? 0 : TEXT_READER,
+  need: TEXT_READER,
+  done: smartScene === "done" ? 4120 : 1236,
+  total: 4120,
+  problem: smartScene === "wifi" ? "Waiting for Wi-Fi to download the text reader" : null,
+  bytes: smartScene === "removable" ? TEXT_READER + 2_900_000 : 0,
+};
 const PHONE = "/storage/emulated/0";
 const WA = `${PHONE}/Android/media/com.whatsapp/WhatsApp/Media`;
 const ago = (days: number) => Date.now() - days * 86_400_000;
@@ -306,6 +323,14 @@ function answer(cmd: string, a: Record<string, unknown>): unknown {
       }
       return { removed: doomed.size, bytes, failed: 0, problem: null } satisfies T.ClearedFiles;
     }
+    case "smart_state": return smartNow;
+    case "smart_switch":
+      smartNow = { ...smartNow, on: Boolean(a.on), paused: false, doing: a.on ? "reading" : "idle", kept: false, problem: null, bytes: a.on ? 0 : TEXT_READER + 2_900_000 };
+      return smartNow;
+    case "smart_wifi_only": smartNow = { ...smartNow, wifiOnly: Boolean(a.on) }; return smartNow;
+    case "smart_build": smartNow = { ...smartNow, paused: false, doing: "reading", kept: true, problem: null }; return smartNow;
+    case "smart_pause": smartNow = { ...smartNow, paused: true, doing: "idle", kept: false }; return smartNow;
+    case "smart_remove": smartNow = { ...smartNow, got: 0, done: 0, bytes: 0 }; return smartNow;
     case "transfer_queue": return { running: null, waiting: [] } satisfies T.QueueView;
     // `?stranded`: a copy the phone closed Tungstate on, part-way.
     case "interrupted":
