@@ -267,7 +267,7 @@ fn a_file_is_its_ending() {
 }
 
 #[test]
-fn pictures_are_the_visible_images_newest_first() {
+fn files_of_a_kind_are_the_visible_ones_newest_first() {
     let index = NameIndex::open_in_memory().unwrap();
     index
         .put(&[
@@ -280,7 +280,7 @@ fn pictures_are_the_visible_images_newest_first() {
         ])
         .unwrap();
     let paths: Vec<String> = index
-        .pictures()
+        .files_of(Kind::Image)
         .unwrap()
         .into_iter()
         .map(|h| h.path)
@@ -292,4 +292,69 @@ fn pictures_are_the_visible_images_newest_first() {
             "/s/DCIM/Camera/IMG_1.jpg"
         ]
     );
+}
+
+#[test]
+fn files_looked_up_by_path_are_as_listed_now_and_only_if_shown() {
+    let index = phone();
+    let got: Vec<String> = index
+        .at_paths(
+            &[
+                "/s/Documents/MyInvoice2024.docx",
+                "/s/gone.pdf",
+                "/s/.thumbnails/invoice-thumb.jpg",
+                "/s/Documents/Invoices",
+                "/s/Download/Invoice-March.pdf",
+            ],
+            false,
+        )
+        .unwrap()
+        .into_iter()
+        .map(|h| h.path)
+        .collect();
+    // In the order asked; deleted, hidden and folders left out.
+    assert_eq!(
+        got,
+        [
+            "/s/Documents/MyInvoice2024.docx",
+            "/s/Download/Invoice-March.pdf"
+        ]
+    );
+    let with_hidden = index
+        .at_paths(&["/s/.thumbnails/invoice-thumb.jpg"], true)
+        .unwrap();
+    assert_eq!(with_hidden.len(), 1);
+}
+
+#[test]
+fn the_order_in_rust_is_the_order_the_index_lists_in() {
+    let index = phone();
+    index
+        .put(&[
+            Named {
+                modified: None,
+                ..file("8", "/s/Download/invoice-undated.pdf", 15, 0)
+            },
+            file("9", "/s/Download/INVOICE-big.pdf", 99, 400),
+        ])
+        .unwrap();
+    for order in [Order::Newest, Order::Oldest, Order::Name, Order::Largest] {
+        let found = index
+            .find(&Ask {
+                order,
+                ..ask("invoice")
+            })
+            .unwrap();
+        let mut sorted = found.hits.clone();
+        sorted.reverse();
+        sorted.sort_by(|a, b| order.compare(a, b));
+        assert_eq!(
+            names(&Found {
+                total: 0,
+                hits: sorted
+            }),
+            names(&found),
+            "{order:?}"
+        );
+    }
 }

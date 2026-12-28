@@ -27,6 +27,7 @@ import { useBack } from "../lib/back";
 import { artOf, CATEGORY_LABEL, endingOf, isPicture, typeOf } from "../lib/look";
 import { connectionOf, crumbs, nameOf, parentOf, placeName, topOf } from "../lib/paths";
 import { mediaRows } from "../lib/media";
+import { snippetParts } from "../lib/smart";
 import { useScroll, useSpan } from "../lib/virtual";
 import { useClipboard, type Op } from "../state/useClipboard";
 import { useStorage } from "../state/useStorage";
@@ -204,9 +205,16 @@ const findLine = computed(() => {
   const read = index.value?.read ?? 0;
   const waiting = reading.value && !index.value?.files;
   if (waiting) return read ? `Getting ready to search: ${read.toLocaleString()} names read so far.` : "Getting ready to search…";
-  if (!finding.value?.query.trim()) return "Find any file or folder on this phone by a word in its name.";
+  const words = !!index.value?.words;
+  if (!finding.value?.query.trim()) {
+    return words
+      ? "Find any file on this phone by a word in its name, or a word inside a photo or document."
+      : "Find any file or folder on this phone by a word in its name. Switch on smart search in Settings to look inside photos and documents too.";
+  }
   const more = reading.value ? " Still reading this phone's names, so more may turn up." : "";
-  return `No names on this phone have a word starting with “${finding.value.query.trim()}”.${more}`;
+  const typed = finding.value.query.trim();
+  if (words) return `Nothing on this phone has a word starting with “${typed}”, in its name or inside it.${more}`;
+  return `No names on this phone have a word starting with “${typed}”.${more}`;
 });
 
 /** From a search or a category: the folder a file is in, and Back returns. */
@@ -631,13 +639,16 @@ const progress = (e: Entry) => (fetching.value?.path === e.path ? fetching.value
               <PThumb :name="e.name" :path="e.path" :is-dir="e.is_dir" :size="view === 'detailed' ? 66 : 36" />
               <span class="text">
                 <b>{{ e.name }}</b>
-                <span v-if="finding && !progress(e)" class="quiet where">{{ whereOf(e) }}</span>
+                <span v-if="finding && e.snippet && !progress(e)" class="quiet where words">
+                  <template v-for="(p, i) in snippetParts(e.snippet)" :key="i"><b v-if="p.hit">{{ p.text }}</b><template v-else>{{ p.text }}</template></template>
+                </span>
+                <span v-if="finding && (!e.snippet || view === 'detailed') && !progress(e)" class="quiet where">{{ whereOf(e) }}</span>
                 <template v-if="progress(e)">
                   <span class="quiet">Opening… {{ bytes(progress(e)!.done) }} of {{ bytes(progress(e)!.total) }}</span>
                   <span class="fetchbar"><i :style="{ width: `${progress(e)!.total ? (100 * progress(e)!.done) / progress(e)!.total : 5}%` }"></i></span>
                 </template>
-                <span v-else-if="view === 'detailed' && finding" class="quiet where">{{ [kindLine(e), e.modified ? when(e.modified) : ""].filter(Boolean).join(" · ") }}</span>
-                <template v-else-if="view === 'detailed'">
+                <span v-else-if="view === 'detailed' && finding && !e.snippet" class="quiet where">{{ [kindLine(e), e.modified ? when(e.modified) : ""].filter(Boolean).join(" · ") }}</span>
+                <template v-else-if="view === 'detailed' && !finding">
                   <span class="quiet">{{ kindLine(e) }}</span>
                   <span v-if="e.modified" class="quiet">{{ when(e.modified) }}</span>
                 </template>
@@ -749,6 +760,8 @@ h1 { margin: 0; font-size: 32px; line-height: 1.08; font-weight: 800; letter-spa
 .iconbtn:active, .txtbtn:active, .smallbtn:active { transform: var(--p-press); box-shadow: none; }
 .find { height: 44px; padding: 0 12px; font: inherit; font-size: 17px; color: var(--text); background: var(--panel); border: var(--p-bw) solid var(--edge); border-radius: var(--p-r); }
 .where { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
+/* Why a file matched: the words around it, the matched ones in the text colour. */
+.text .where.words b { font-size: inherit; font-weight: 800; color: var(--text); }
 .search { flex: none; margin: 0 20px 10px; height: 44px; padding: 0 12px; font: inherit; font-size: 16px; color: var(--text); background: var(--panel); border: var(--p-bw) solid var(--edge); border-radius: var(--p-r); }
 .crumbs { flex: none; display: flex; align-items: center; gap: 6px; padding: 0 20px 10px; overflow-x: auto; white-space: nowrap; scrollbar-width: none; }
 .crumbs:empty { display: none; }

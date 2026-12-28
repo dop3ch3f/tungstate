@@ -177,8 +177,28 @@ function findNames(query: string): T.Matches {
   const wordsOf = (name: string) => name.replace(/([a-z])([A-Z])/g, "$1 $2").replace(/(\d)(\D)|(\D)(\d)/g, "$1$3 $2$4").toLowerCase().split(/[^\p{L}\p{N}]+/u);
   const all = Object.entries(TREE).filter(([k]) => k.startsWith("/storage")).flatMap(([, list]) => list);
   const entries = terms.length ? all.filter((e) => terms.every((t) => wordsOf(e.name).some((w) => w.startsWith(t)) || e.name.toLowerCase().startsWith(t))) : [];
+  if (!smartNow.on || !terms.length) return { total: entries.length, entries };
+  // Smart search on: files whose read words match too, with the words
+  // around the match, each matched word marked as the engine marks it.
+  const named = new Set(entries.map((e) => e.path));
+  const starts = (w: string) => terms.some((t) => w.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "").startsWith(t));
+  for (const [path, text] of Object.entries(READ_WORDS)) {
+    const words = text.split(/\s+/);
+    if (named.has(path) || !terms.every((t) => words.some((w) => w.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "").startsWith(t)))) continue;
+    const first = Math.max(0, words.findIndex(starts) - 4);
+    const shown = words.slice(first, first + 12).map((w) => (starts(w) ? `\u0002${w}\u0003` : w)).join(" ");
+    const entry = all.find((e) => e.path === path);
+    if (entry) entries.push({ ...entry, snippet: `${first ? "…" : ""}${shown}${first + 12 < words.length ? "…" : ""}` });
+  }
   return { total: entries.length, entries };
 }
+/** What smart search has read from a few files on the fake phone. */
+const READ_WORDS: Record<string, string> = {
+  [`${SD}/DCIM/Camera/IMG_20261102_0912.jpg`]: "THE CORNER CAFE 14 Allen Avenue Ikeja Flat white 2,400 Croissant 1,800 Total 4,200 Thank you",
+  [`${SD}/DCIM/Camera/IMG_20261031_1204.jpg`]: "Gate closes 20 minutes before departure Boarding 11:40 Seat 14C",
+  [`${SD}/Download/Lease agreement.docx`]: "This lease is made between the landlord and the tenant for the flat at 3 Bourdillon Road, Ikoyi. Rent is due on the first of each month.",
+  [`${SD}/Documents/Tax 2025.pdf`]: "Annual tax return 2025 Total income Allowances Rent relief claimed Tax due",
+};
 const indexReading = params.get("index") === "reading";
 /** The storage map's fake phone: a few big folders at the top, DCIM inside,
  *  and made-up years anywhere else. */
@@ -294,7 +314,7 @@ function answer(cmd: string, a: Record<string, unknown>): unknown {
       return slow ? new Promise((done) => setTimeout(() => done(listing), slow)) : listing;
     }
     case "volumes": return VOLUMES;
-    case "index_state": case "index_refresh": return { files: indexReading ? 0 : 248_113, building: indexReading, read: indexReading ? 42_000 : 0 } satisfies T.IndexState;
+    case "index_state": case "index_refresh": return { files: indexReading ? 0 : 248_113, building: indexReading, read: indexReading ? 42_000 : 0, words: smartNow.on } satisfies T.IndexState;
     case "map_folder": return mapOf(String(a.path));
     case "find_names": return findNames(indexReading ? "" : String(a.query));
     case "plugin:photos|files_access": return filesAccess;

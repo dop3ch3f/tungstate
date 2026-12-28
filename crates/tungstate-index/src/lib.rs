@@ -116,6 +116,32 @@ impl Order {
             Self::Largest => "n.size DESC",
         }
     }
+
+    /// The order [`NameIndex::find`] lists in, for matches gathered from
+    /// elsewhere: folders first, then this order, then by name.
+    #[must_use]
+    pub fn compare(self, a: &Hit, b: &Hit) -> std::cmp::Ordering {
+        // Unknown times last either way, as `IS NULL` sorts them in SQL.
+        let by_time = |a: Option<i64>, b: Option<i64>, newest: bool| match (a, b) {
+            (Some(a), Some(b)) if newest => b.cmp(&a),
+            (Some(a), Some(b)) => a.cmp(&b),
+            (a, b) => a.is_none().cmp(&b.is_none()),
+        };
+        let nocase = |a: &str, b: &str| {
+            a.chars()
+                .map(|c| c.to_ascii_lowercase())
+                .cmp(b.chars().map(|c| c.to_ascii_lowercase()))
+        };
+        b.folder
+            .cmp(&a.folder)
+            .then_with(|| match self {
+                Self::Newest => by_time(a.modified, b.modified, true),
+                Self::Oldest => by_time(a.modified, b.modified, false),
+                Self::Name => std::cmp::Ordering::Equal,
+                Self::Largest => b.size.cmp(&a.size),
+            })
+            .then_with(|| nocase(&a.name, &b.name))
+    }
 }
 
 /// What to search for, and how.
@@ -371,13 +397,13 @@ impl NameIndex {
         })
     }
 
-    /// Every picture outside hidden folders, newest first: what smart search
-    /// reads. Picked by ending, as the storage map colours them, so one pass
-    /// over the names in Rust rather than a dozen `LIKE` patterns in SQL.
+    /// Every file of `kind` outside hidden folders, newest first: what smart
+    /// search reads. Picked by ending, as the storage map colours them, so
+    /// one pass over the names in Rust rather than a dozen `LIKE` patterns.
     ///
     /// # Errors
     /// [`IndexError::Sqlite`].
-    pub fn pictures(&self) -> Result<Vec<Hit>> {
+    pub fn files_of(&self, kind: Kind) -> Result<Vec<Hit>> {
         let conn = self.lock();
         let mut statement = conn
             .prepare(
@@ -385,7 +411,7 @@ impl NameIndex {
                  WHERE folder = 0 AND hidden = 0
                  ORDER BY modified IS NULL, modified DESC",
             )
-            .map_err(sql("listing pictures"))?;
+            .map_err(sql("listing files"))?;
         let rows = statement
             .query_map([], |row| {
                 Ok(Hit {
@@ -396,15 +422,50 @@ impl NameIndex {
                     modified: row.get(3)?,
                 })
             })
-            .map_err(sql("listing pictures"))?;
-        let mut pictures = Vec::new();
+            .map_err(sql("listing files"))?;
+        let mut files = Vec::new();
         for hit in rows {
-            let hit = hit.map_err(sql("reading pictures"))?;
-            if Kind::of(&hit.name) == Kind::Image {
-                pictures.push(hit);
+            let hit = hit.map_err(sql("reading files"))?;
+            if Kind::of(&hit.name) == kind {
+                files.push(hit);
             }
         }
-        Ok(pictures)
+        Ok(files)
+    }
+
+    /// The files at `paths` as the index knows them now, in the order given.
+    /// A path it no longer lists (deleted since) is left out, and so is a
+    /// hidden one unless `hidden`: what was read from a file must not bring
+    /// back one the window would not show.
+    ///
+    /// # Errors
+    /// [`IndexError::Sqlite`].
+    pub fn at_paths(&self, paths: &[&str], hidden: bool) -> Result<Vec<Hit>> {
+        let conn = self.lock();
+        let mut one = conn
+            .prepare_cached(
+                "SELECT path, name, size, modified FROM names
+                 WHERE path = ?1 AND folder = 0 AND (?2 OR hidden = 0)
+                 LIMIT 1",
+            )
+            .map_err(sql("looking up files"))?;
+        let mut hits = Vec::with_capacity(paths.len());
+        for path in paths {
+            let hit = one
+                .query_row(params![path, hidden], |row| {
+                    Ok(Hit {
+                        path: row.get(0)?,
+                        name: row.get(1)?,
+                        folder: false,
+                        size: u64::try_from(row.get::<_, i64>(2)?).unwrap_or(0),
+                        modified: row.get(3)?,
+                    })
+                })
+                .optional()
+                .map_err(sql("looking up files"))?;
+            hits.extend(hit);
+        }
+        Ok(hits)
     }
 }
 

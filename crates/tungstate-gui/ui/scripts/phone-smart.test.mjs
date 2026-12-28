@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-const { smartLine } = await import("../src/phone/lib/smart.ts");
+const { smartLine, snippetParts } = await import("../src/phone/lib/smart.ts");
 
 const MB = 1024 * 1024;
 const base = { on: true, wifiOnly: true, paused: false, doing: "idle", kept: false, got: 12 * MB, need: 12 * MB, done: 0, total: 0, problem: null, bytes: 0 };
@@ -11,7 +11,7 @@ const state = (over) => ({ ...base, ...over });
 
 test("reading says how far and offers pause, naming the screen-off run", () => {
   const open = smartLine(state({ doing: "reading", done: 1234, total: 5000 }));
-  assert.equal(open.title, "Reading photos: 1,234 of 5,000");
+  assert.equal(open.title, "Reading 1,234 of 5,000");
   assert.deepEqual(open.actions, ["keep", "pause"]);
   assert.ok(Math.abs(open.part - 0.2468) < 1e-9);
   assert.match(open.says, /while Tungstate is open/);
@@ -39,10 +39,36 @@ test("an unfinished download asks to be finished before anything is read", () =>
 });
 
 test("idle states: paused, part read, all read, nothing to read", () => {
-  assert.equal(smartLine(state({ paused: true, done: 10, total: 40 })).title, "Paused at 10 of 40 photos");
+  assert.equal(smartLine(state({ paused: true, done: 10, total: 40 })).title, "Paused at 10 of 40");
+  assert.equal(smartLine(state({ done: 10, total: 40 })).title, "10 of 40 read");
   assert.deepEqual(smartLine(state({ done: 10, total: 40 })).actions, ["build"]);
   const all = smartLine(state({ done: 40, total: 40 }));
-  assert.equal(all.title, "All 40 photos read");
+  assert.equal(all.title, "All 40 photos and documents read");
   assert.deepEqual(all.actions, []);
-  assert.equal(smartLine(state({})).title, "No photos to read yet");
+  assert.equal(smartLine(state({})).title, "Nothing to read yet");
+});
+
+test("a snippet splits into matched words and the rest, on one line", () => {
+  assert.deepEqual(snippetParts("Storage\n61 GB \u0002free\u0003 of 128 GB"), [
+    { text: "…61 GB ", hit: false },
+    { text: "free", hit: true },
+    { text: " of 128 GB", hit: false },
+  ]);
+  assert.deepEqual(snippetParts("\u0002Gate\u0003 \u0002closes\u0003"), [
+    { text: "Gate", hit: true },
+    { text: " ", hit: false },
+    { text: "closes", hit: true },
+  ]);
+});
+
+test("a snippet keeps only a couple of words before its first match", () => {
+  const parts = snippetParts("…2025 Total income Allowances \u0002Rent\u0003 relief claimed");
+  assert.deepEqual(parts[0], { text: "…income Allowances ", hit: false });
+  assert.deepEqual(parts[1], { text: "Rent", hit: true });
+});
+
+test("a snippet's text is only ever text, markup and stray marks included", () => {
+  const parts = snippetParts("<b>x</b> \u0003odd\u0002");
+  assert.deepEqual(parts, [{ text: "<b>x</b> ", hit: false }, { text: "odd", hit: false }]);
+  assert.deepEqual(snippetParts(""), []);
 });

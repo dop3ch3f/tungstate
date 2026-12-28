@@ -149,7 +149,7 @@ async function visit(url: string) {
       <PTrouble v-if="smart.trouble.value" :error="smart.trouble.value" />
       <div class="list">
         <button class="switchrow" role="switch" :aria-checked="smartNow.on" @click="smart.turn(!smartNow.on)">
-          <span class="text"><b>Read text in photos</b><span class="sub">So search finds a photo by a word in it. Done on this phone; nothing leaves it.</span></span>
+          <span class="text"><b>Read text in photos and documents</b><span class="sub">So search finds a file by a word inside it. Done on this phone; nothing leaves it.</span></span>
           <span class="switch" :class="{ on: smartNow.on }" aria-hidden="true"><i></i></span>
         </button>
         <template v-if="smartNow.on && line">
@@ -171,7 +171,7 @@ async function visit(url: string) {
     <PSheet
       v-if="removing"
       title="Remove smart search's files?"
-      says="Turning it back on downloads the text reader again and reads every photo again."
+      says="Turning it back on downloads the text reader again and reads everything again."
       @close="removing = false"
     >
       <PButton tint="var(--bad)" :busy="smart.busy.value" @press="removeSmart">Remove</PButton>

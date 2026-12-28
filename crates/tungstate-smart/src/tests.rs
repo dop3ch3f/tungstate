@@ -9,8 +9,8 @@ use image::RgbImage;
 use super::*;
 use crate::models::Model;
 
-fn picture(path: &str, size: u64, modified: i64) -> Picture {
-    Picture {
+fn picture(path: &str, size: u64, modified: i64) -> Item {
+    Item {
         path: path.into(),
         size,
         modified: Some(modified),
@@ -21,7 +21,7 @@ fn picture(path: &str, size: u64, modified: i64) -> Picture {
 struct Pictures;
 
 impl Source for Pictures {
-    fn open(&self, picture: &Picture) -> std::result::Result<RgbImage, Missed> {
+    fn open(&self, picture: &Item) -> std::result::Result<RgbImage, Missed> {
         if picture.path.contains("broken") {
             Err(Missed::ForGood("not a picture".into()))
         } else if picture.path.contains("busy") {
@@ -52,7 +52,7 @@ impl<'a> Counting<'a> {
     }
 
     /// Paths to hand back as words, in turn; the reader does not see paths.
-    fn queue(&self, pictures: &[Picture]) {
+    fn queue(&self, pictures: &[Item]) {
         *self.next.borrow_mut() = pictures.iter().rev().map(|p| p.path.clone()).collect();
     }
 }
@@ -74,7 +74,7 @@ impl Reader for &Counting<'_> {
 /// One whole run over `pictures`: what was due, then the run itself.
 fn index_all(
     index: &SmartIndex,
-    pictures: &[Picture],
+    pictures: &[Item],
     stop_after: usize,
 ) -> (Ended, Vec<String>, Progress) {
     let stop = AtomicBool::new(false);
@@ -87,14 +87,20 @@ fn index_all(
             .collect::<Vec<_>>(),
     );
     let mut last = start;
-    let ended = run(index, &due, start, &Pictures, &mut &reader, &stop, |tick| {
-        last = tick.progress;
-    })
+    let (ended, left) = run(
+        index,
+        &due,
+        start,
+        picture_words(&Pictures, &mut &reader),
+        &stop,
+        |tick| last = tick.progress,
+    )
     .unwrap();
+    assert_eq!(left, last, "the answer agrees with the last tick");
     (ended, reader.read.take(), last)
 }
 
-fn phone() -> Vec<Picture> {
+fn phone() -> Vec<Item> {
     vec![
         picture("/s/DCIM/a.jpg", 10, 1),
         picture("/s/DCIM/b.jpg", 20, 2),
@@ -172,7 +178,7 @@ fn clearing_forgets_everything_and_gives_the_space_back() {
     let file = dir.path().join("smart.db");
     let index = SmartIndex::open(&file).unwrap();
     assert!(index.is_empty().unwrap());
-    let many: Vec<Picture> = (0..2000)
+    let many: Vec<Item> = (0..2000)
         .map(|n| picture(&format!("/s/{n}.jpg"), n, 1))
         .collect();
     for p in &many {
@@ -393,4 +399,328 @@ fn the_hosted_models_match_their_pins() {
         [] as [&Model; 0]
     );
     TextReader::load(dir.path()).unwrap();
+}
+
+// ── searching what was read ──────────────────────────────────────────────
+
+/// The snippet with its markers shown as brackets, to read in an assert.
+fn marked(snippet: &str) -> String {
+    snippet.replace(MARK.0, "[").replace(MARK.1, "]")
+}
+
+fn found(index: &SmartIndex, query: &str) -> Vec<(String, String)> {
+    index
+        .find(query, 100)
+        .unwrap()
+        .hits
+        .into_iter()
+        .map(|h| (h.path, marked(&h.snippet)))
+        .collect()
+}
+
+#[test]
+fn a_file_is_found_by_a_word_starting_with_what_was_typed() {
+    let index = SmartIndex::open_in_memory().unwrap();
+    let screenshot = picture("/s/Screenshots/storage.png", 1, 1);
+    let receipt = picture("/s/Download/receipt.pdf", 2, 2);
+    index
+        .record(&screenshot, Pass::Text, "Storage\n61 GB free of 128 GB")
+        .unwrap();
+    index
+        .record(&receipt, Pass::Text, "Café Lumière\nTotal 4. 20")
+        .unwrap();
+    index
+        .unreadable(&picture("/s/broken.jpg", 3, 3), Pass::Text)
+        .unwrap();
+
+    assert_eq!(
+        found(&index, "stor"),
+        [(
+            screenshot.path.clone(),
+            "[Storage]\n61 GB free of 128 GB".into()
+        )]
+    );
+    // Every word must match, each as the start of a word, accents ignored.
+    assert_eq!(found(&index, "cafe lum").len(), 1);
+    assert_eq!(found(&index, "free 128").len(), 1);
+    assert_eq!(found(&index, "free 129"), []);
+    // OCR read "4.20" as "4. 20": typed loosely, it is still found.
+    assert_eq!(found(&index, "4.20")[0].0, receipt.path);
+    assert_eq!(index.find("gb", 100).unwrap().total, 1);
+}
+
+#[test]
+fn nothing_typed_is_read_as_query_syntax() {
+    let index = SmartIndex::open_in_memory().unwrap();
+    index
+        .record(&picture("/s/a.png", 1, 1), Pass::Text, "near the text")
+        .unwrap();
+    for typed in [
+        "\"",
+        "NEAR(",
+        "text:near",
+        "AND OR NOT",
+        "*",
+        "-near",
+        "^near",
+        "",
+    ] {
+        index.find(typed, 100).unwrap();
+    }
+    assert_eq!(found(&index, "text:near").len(), 1);
+    assert_eq!(index.find("  ", 100).unwrap(), Found::default());
+}
+
+#[test]
+fn an_edited_or_deleted_file_is_found_by_its_new_words_only() {
+    let index = SmartIndex::open_in_memory().unwrap();
+    let before = picture("/s/note.txt", 1, 1);
+    index.record(&before, Pass::Text, "old words").unwrap();
+    let after = picture("/s/note.txt", 2, 2);
+    index.record(&after, Pass::Text, "new words").unwrap();
+    assert_eq!(found(&index, "old"), []);
+    assert_eq!(found(&index, "new").len(), 1);
+
+    index.forget_others(&[]).unwrap();
+    assert_eq!(found(&index, "new"), []);
+    assert_eq!(found(&index, "words"), []);
+}
+
+#[test]
+fn the_best_matches_come_first_and_the_total_counts_them_all() {
+    let index = SmartIndex::open_in_memory().unwrap();
+    for n in 0..30 {
+        let text = if n == 7 {
+            "ticket ticket ticket gate 12"
+        } else {
+            "a ticket somewhere in a long page of other words"
+        };
+        index
+            .record(&picture(&format!("/s/{n}.png"), n, 1), Pass::Text, text)
+            .unwrap();
+    }
+    let found = index.find("ticket", 5).unwrap();
+    assert_eq!(found.total, 30);
+    assert_eq!(found.hits.len(), 5);
+    assert_eq!(found.hits[0].path, "/s/7.png");
+}
+
+#[test]
+fn words_read_before_documents_came_along_are_kept_and_searchable() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("smart.db");
+    {
+        // The layout F3b shipped.
+        let conn = rusqlite::Connection::open(&file).unwrap();
+        conn.execute_batch(
+            "CREATE TABLE pictures (
+                 path TEXT PRIMARY KEY, size INTEGER NOT NULL, modified INTEGER,
+                 passes INTEGER NOT NULL DEFAULT 0, failed INTEGER NOT NULL DEFAULT 0, text TEXT
+             );
+             INSERT INTO pictures VALUES ('/s/DCIM/a.jpg', 10, 1, 1, 0, 'boarding pass');
+             PRAGMA user_version = 1;",
+        )
+        .unwrap();
+    }
+    let index = SmartIndex::open(&file).unwrap();
+    assert_eq!(found(&index, "board")[0].0, "/s/DCIM/a.jpg");
+    let (due, progress) = index.due(&phone(), Pass::Text).unwrap();
+    assert_eq!(progress, Progress { done: 1, total: 4 });
+    assert_eq!(due.len(), 3);
+    drop(index);
+    // Opening it again changes nothing.
+    let index = SmartIndex::open(&file).unwrap();
+    assert_eq!(found(&index, "pass").len(), 1);
+}
+
+#[test]
+fn a_stray_marker_in_what_was_read_cannot_fake_a_match() {
+    let index = SmartIndex::open_in_memory().unwrap();
+    index
+        .record(
+            &picture("/s/a.txt", 1, 1),
+            Pass::Text,
+            "odd \u{2}bytes\u{3} here",
+        )
+        .unwrap();
+    assert_eq!(found(&index, "here")[0].1, "odd  bytes  [here]");
+}
+
+// ── documents ────────────────────────────────────────────────────────────
+
+fn zipped(dir: &std::path::Path, name: &str, parts: &[(&str, &str)]) -> std::path::PathBuf {
+    let path = dir.join(name);
+    let mut zip = zip::ZipWriter::new(std::fs::File::create(&path).unwrap());
+    for (part, body) in parts {
+        zip.start_file(*part, zip::write::SimpleFileOptions::default())
+            .unwrap();
+        zip.write_all(body.as_bytes()).unwrap();
+    }
+    zip.finish().unwrap();
+    path
+}
+
+fn read_doc(path: &std::path::Path) -> std::result::Result<String, Missed> {
+    documents::read(path, std::fs::metadata(path).map_or(0, |m| m.len()))
+}
+
+#[test]
+fn a_word_file_gives_its_paragraphs_and_nothing_else() {
+    let dir = tempfile::tempdir().unwrap();
+    // Word splits words across runs, and keeps field codes beside the text.
+    let doc = zipped(
+        dir.path(),
+        "Letter.docx",
+        &[
+            ("[Content_Types].xml", "<Types/>"),
+            (
+                "word/document.xml",
+                r#"<w:document xmlns:w="w"><w:body>
+                <w:p><w:r><w:t>Dear Ada</w:t></w:r><w:r><w:t xml:space="preserve">lin</w:t></w:r><w:r><w:t>e,</w:t></w:r></w:p>
+                <w:p><w:r><w:instrText>PAGE \* MERGEFORMAT</w:instrText></w:r><w:r><w:t>Tea &amp; cake</w:t><w:tab/><w:t>&#163;4</w:t></w:r></w:p>
+                </w:body></w:document>"#,
+            ),
+        ],
+    );
+    assert_eq!(read_doc(&doc).unwrap(), "Dear Adaline,\nTea & cake £4\n");
+}
+
+#[test]
+fn sheets_slides_open_documents_and_books_are_read() {
+    let dir = tempfile::tempdir().unwrap();
+    let sheet = zipped(
+        dir.path(),
+        "Budget.xlsx",
+        &[(
+            "xl/sharedStrings.xml",
+            "<sst><si><t>Rent</t></si><si><r><t>Ele</t></r><r><t>ctricity</t></r></si></sst>",
+        )],
+    );
+    assert_eq!(read_doc(&sheet).unwrap(), "Rent\nElectricity\n");
+
+    let slides = zipped(
+        dir.path(),
+        "Talk.pptx",
+        &[
+            (
+                "ppt/slides/slide10.xml",
+                "<p:sld><a:p><a:r><a:t>Ten</a:t></a:r></a:p></p:sld>",
+            ),
+            (
+                "ppt/slides/slide2.xml",
+                "<p:sld><a:p><a:r><a:t>Two</a:t></a:r></a:p></p:sld>",
+            ),
+            ("ppt/slides/_rels/slide2.xml.rels", "<Relationships/>"),
+        ],
+    );
+    assert_eq!(read_doc(&slides).unwrap(), "Two\nTen\n");
+
+    let odt = zipped(
+        dir.path(),
+        "Notes.odt",
+        &[(
+            "content.xml",
+            "<office:document-content><office:body><text:h>Plan</text:h><text:p>one<text:s/>two</text:p></office:body></office:document-content>",
+        )],
+    );
+    assert_eq!(read_doc(&odt).unwrap(), "Plan\none two\n");
+
+    let book = zipped(
+        dir.path(),
+        "Novel.epub",
+        &[(
+            "OEBPS/ch1.xhtml",
+            "<html><head><title>Chapter One</title><style>p{color:red}</style><script>var x=1;</script></head><body><p>It was a dark&nbsp;night.</p></body></html>",
+        )],
+    );
+    let text = read_doc(&book).unwrap();
+    assert!(text.contains("Chapter One"), "{text:?}");
+    assert!(text.contains("It was a dark night."), "{text:?}");
+    assert!(
+        !text.contains("color") && !text.contains("var x"),
+        "{text:?}"
+    );
+}
+
+#[test]
+fn a_pdf_gives_its_words() {
+    use pdf_extract::content::{Content, Operation};
+    use pdf_extract::{Document, Object, Stream, dictionary};
+
+    let mut doc = Document::with_version("1.5");
+    let pages_id = doc.new_object_id();
+    let font_id = doc.add_object(dictionary! {
+        "Type" => "Font", "Subtype" => "Type1", "BaseFont" => "Helvetica",
+    });
+    let resources_id = doc.add_object(dictionary! {
+        "Font" => dictionary! { "F1" => font_id },
+    });
+    let content = Content {
+        operations: vec![
+            Operation::new("BT", vec![]),
+            Operation::new("Tf", vec!["F1".into(), 24.into()]),
+            Operation::new("Td", vec![72.into(), 700.into()]),
+            Operation::new("Tj", vec![Object::string_literal("Invoice 2041")]),
+            Operation::new("ET", vec![]),
+        ],
+    };
+    let content_id = doc.add_object(Stream::new(dictionary! {}, content.encode().unwrap()));
+    let the_page = doc.add_object(dictionary! {
+        "Type" => "Page", "Parent" => pages_id, "Contents" => content_id,
+    });
+    doc.objects.insert(
+        pages_id,
+        Object::Dictionary(dictionary! {
+            "Type" => "Pages", "Kids" => vec![the_page.into()], "Count" => 1,
+            "Resources" => resources_id, "MediaBox" => vec![0.into(), 0.into(), 612.into(), 792.into()],
+        }),
+    );
+    let catalog_id = doc.add_object(dictionary! { "Type" => "Catalog", "Pages" => pages_id });
+    doc.trailer.set("Root", catalog_id);
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("Invoice.pdf");
+    doc.save(&path).unwrap();
+
+    let text = read_doc(&path).unwrap();
+    assert!(text.contains("Invoice 2041"), "{text:?}");
+}
+
+#[test]
+fn damaged_missing_and_oversized_documents_say_whether_to_try_again() {
+    let dir = tempfile::tempdir().unwrap();
+    let junk_pdf = dir.path().join("junk.pdf");
+    std::fs::write(&junk_pdf, b"%PDF-1.7\n1 0 obj << /Type /Catalog /Pages 9 0 R >> endobj\ntrailer << /Root 1 0 R >>\n%%EOF").unwrap();
+    assert!(matches!(read_doc(&junk_pdf), Err(Missed::ForGood(_))));
+    let junk_zip = dir.path().join("junk.docx");
+    std::fs::write(&junk_zip, b"PK not really").unwrap();
+    assert!(matches!(read_doc(&junk_zip), Err(Missed::ForGood(_))));
+
+    assert!(matches!(
+        documents::read(&dir.path().join("gone.pdf"), 10),
+        Err(Missed::Later(_))
+    ));
+    assert!(matches!(
+        documents::read(&junk_pdf, 1 << 40),
+        Err(Missed::ForGood(_))
+    ));
+    assert!(matches!(
+        read_doc(&dir.path().join("photo.doc")),
+        Err(Missed::ForGood(_))
+    ));
+    assert!(documents::readable("A.PDF") && documents::readable("b.docx"));
+    assert!(!documents::readable("old.doc") && !documents::readable("pic.jpg"));
+}
+
+#[test]
+fn a_huge_document_keeps_only_its_first_pages() {
+    let dir = tempfile::tempdir().unwrap();
+    let log = dir.path().join("log.txt");
+    std::fs::write(&log, "é".repeat(documents::MOST_TEXT)).unwrap();
+    let text = read_doc(&log).unwrap();
+    assert!(text.len() <= documents::MOST_TEXT && text.len() > documents::MOST_TEXT - 4);
+    // A part that unpacks to far more than the zip holds stops early too.
+    let body = format!("<sst>{}</sst>", "<si><t>word</t></si>".repeat(200_000));
+    let sheet = zipped(dir.path(), "Big.xlsx", &[("xl/sharedStrings.xml", &body)]);
+    assert!(body.len() > 4_000_000 && std::fs::metadata(&sheet).unwrap().len() < 200_000);
+    assert!(read_doc(&sheet).unwrap().len() <= documents::MOST_TEXT);
 }

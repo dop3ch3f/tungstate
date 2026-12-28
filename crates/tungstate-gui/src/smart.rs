@@ -1,5 +1,6 @@
-//! Smart search on the phone: fetching its models, reading every photo, and
-//! the Settings rows that switch it on, start it and pause it.
+//! Smart search on the phone: reading every document and photo (fetching the
+//! text reader for photos first), searching what was read, and the Settings
+//! rows that switch it on, start it and pause it.
 //!
 //! Reading happens in two ways, never on a schedule:
 //! - while the app is open and smart search is on, until it goes to the
@@ -7,8 +8,8 @@
 //! - by hand, with Build index now, which keeps it going with the screen off
 //!   and shows it in the shade with a Pause button.
 //!
-//! Either way it is one run on one thread, which saves each photo's words
-//! as it goes (`tungstate_smart::run`), so stopping it loses nothing.
+//! Either way it is one run on one thread, which saves each file's words as
+//! it goes (`tungstate_smart::run`), so stopping it loses nothing.
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -19,8 +20,10 @@ use image::RgbImage;
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State};
 use tauri_plugin_photos::{Notice, PhotosExt};
+use tungstate_index::Kind;
 use tungstate_smart::{
-    Ended, Missed, Pass, Picture, Progress, SmartError, SmartIndex, Source, TextReader, models,
+    Ended, Found, Item, Missed, Pass, Progress, SmartError, SmartIndex, Source, TextReader,
+    documents, models, picture_words,
 };
 
 use crate::{App, lock, search};
@@ -90,7 +93,7 @@ pub(crate) struct SmartState {
     /// Model bytes in hand, and needed in all.
     got: u64,
     need: u64,
-    /// Photos read, of all of them.
+    /// Photos and documents read, of all of them.
     done: usize,
     total: usize,
     /// Why it is not running, in the window's words.
@@ -117,6 +120,19 @@ impl Smart {
             now: Mutex::new(Now::default()),
             told: Mutex::new(None),
         }
+    }
+
+    /// Files whose words match `query`, best first, while smart search is
+    /// on. `None` when it is off or has nothing to search.
+    pub(crate) fn find_words(&self, app: &App, query: &str, most: usize) -> Option<Found> {
+        if !is_on(app) {
+            return None;
+        }
+        self.index
+            .as_ref()?
+            .find(query, most)
+            .inspect_err(|error| tracing::warn!(%error, "searching read words failed"))
+            .ok()
     }
 
     fn halt(&self) {
@@ -207,6 +223,11 @@ fn set_flag(app: &App, key: &str, on: bool) -> Result<(), String> {
         .map_err(|e| e.to_string())
 }
 
+/// Smart search is switched on.
+pub(crate) fn is_on(app: &App) -> bool {
+    flag(app, ON, false)
+}
+
 /// Smart search wants to be reading whenever the app is open.
 fn wanted(app: &App) -> bool {
     flag(app, ON, false) && !flag(app, PAUSED, false)
@@ -225,15 +246,21 @@ pub(crate) fn smart_state(app: AppHandle, state: State<'_, App>) -> SmartState {
 /// How far reading has got, from the name index as it stands, without
 /// changing anything.
 fn count(app: &AppHandle) -> Option<Progress> {
-    let pictures = search::pictures(app).ok()?;
+    let (pictures, documents) = items(app).ok()?;
     let state = app.state::<App>();
-    state
-        .smart
-        .index
-        .as_ref()?
-        .due(&pictures, Pass::Text)
-        .ok()
-        .map(|(_, progress)| progress)
+    let index = state.smart.index.as_ref()?;
+    let (_, photos) = index.due(&pictures, Pass::Text).ok()?;
+    let (_, docs) = index.due(&documents, Pass::Text).ok()?;
+    Some(photos + docs)
+}
+
+/// The photos and the documents smart search reads, as the name index lists
+/// them now.
+fn items(app: &AppHandle) -> Result<(Vec<Item>, Vec<Item>), String> {
+    Ok((
+        search::files_of(app, Kind::Image, |_| true)?,
+        search::files_of(app, Kind::Document, documents::readable)?,
+    ))
 }
 
 #[tauri::command(async)]
@@ -396,14 +423,42 @@ fn start(app: &AppHandle, kept: bool) {
     }
 }
 
-/// One run: fetch the models if missing, then read every photo not read.
-/// `Err` is a problem to show; being stopped is not one.
+/// One run: read every document not read, then fetch the text reader if it
+/// is missing, then read every photo not read. `Err` is a problem to show;
+/// being stopped is not one.
 fn work(app: &AppHandle, stop: &AtomicBool) -> Result<(), String> {
     let state = app.state::<App>();
     let smart = &state.smart;
     let (Some(dir), Some(index)) = (&smart.dir, &smart.index) else {
         return Err("Smart search couldn't make room for its files on this phone.".into());
     };
+
+    let (pictures, documents) = fresh_items(app, index)?;
+    let (docs_due, docs_done) = index
+        .due(&documents, Pass::Text)
+        .map_err(|e| e.to_string())?;
+    let (photos_due, photos_done) = index
+        .due(&pictures, Pass::Text)
+        .map_err(|e| e.to_string())?;
+    let mut so_far = docs_done + photos_done;
+    smart.tell(app, |now| {
+        now.doing = Doing::Reading;
+        now.progress = so_far;
+    });
+
+    // Documents first: they need no download and take moments each, so
+    // search finds them while the text reader is still on its way.
+    if !docs_due.is_empty() {
+        let read = |item: &Item| documents::read(Path::new(&item.path), item.size);
+        let (ended, left) = read_all(app, index, &docs_due, so_far, read, stop)?;
+        if ended == Ended::Stopped {
+            return Ok(());
+        }
+        so_far = left;
+    }
+    if photos_due.is_empty() || stop.load(Ordering::Acquire) {
+        return Ok(());
+    }
 
     if !models::missing(dir, &models::TEXT).is_empty() {
         let network = app.photos().network().unwrap_or_default();
@@ -421,18 +476,7 @@ fn work(app: &AppHandle, stop: &AtomicBool) -> Result<(), String> {
             Err(SmartError::Stopped) => return Ok(()),
             Err(error) => return Err(error.to_string()),
         }
-    }
-
-    let pictures = fresh_pictures(app, index)?;
-    let (due, so_far) = index
-        .due(&pictures, Pass::Text)
-        .map_err(|e| e.to_string())?;
-    smart.tell(app, |now| {
-        now.doing = Doing::Reading;
-        now.progress = so_far;
-    });
-    if due.is_empty() || stop.load(Ordering::Acquire) {
-        return Ok(());
+        smart.tell(app, |now| now.doing = Doing::Reading);
     }
     let mut reader = TextReader::load(dir).map_err(|error| {
         // A file that passed its hash yet will not load is not worth
@@ -444,7 +488,32 @@ fn work(app: &AppHandle, stop: &AtomicBool) -> Result<(), String> {
         app,
         out: dir.join("reading.jpg"),
     };
-    let ended = tungstate_smart::run(index, &due, so_far, &source, &mut reader, stop, |tick| {
+    let read = picture_words(&source, &mut reader);
+    let (ended, _) = read_all(app, index, &photos_due, so_far, read, stop)?;
+    let _ = std::fs::remove_file(&source.out);
+    if ended == Ended::Finished {
+        tracing::info!(
+            documents = docs_due.len(),
+            photos = photos_due.len(),
+            "smart search read everything"
+        );
+    }
+    Ok(())
+}
+
+/// Reads each of `due` with `read`, telling the window and the notification
+/// as it goes, and pausing if Pause was pressed in the shade.
+fn read_all(
+    app: &AppHandle,
+    index: &SmartIndex,
+    due: &[Item],
+    so_far: Progress,
+    read: impl FnMut(&Item) -> Result<String, Missed>,
+    stop: &AtomicBool,
+) -> Result<(Ended, Progress), String> {
+    let state = app.state::<App>();
+    let smart = &state.smart;
+    tungstate_smart::run(index, due, so_far, read, stop, |tick| {
         smart.tell(app, |now| now.progress = tick.progress);
         let paused = lock(&smart.keep)
             .as_mut()
@@ -454,25 +523,21 @@ fn work(app: &AppHandle, stop: &AtomicBool) -> Result<(), String> {
             let _ = pause(&state);
         }
     })
-    .map_err(|e| e.to_string())?;
-    let _ = std::fs::remove_file(&source.out);
-    if ended == Ended::Finished {
-        tracing::info!(read = due.len(), "smart search read every photo");
-    }
-    Ok(())
+    .map_err(|e| e.to_string())
 }
 
-/// Every picture, with the name index brought up to date first, and photos
-/// deleted since the last run forgotten. Forgetting only follows a refresh
-/// that worked: a half-filled name index would otherwise wipe out hours of
-/// reading.
-fn fresh_pictures(app: &AppHandle, index: &SmartIndex) -> Result<Vec<Picture>, String> {
+/// Every photo and document, with the name index brought up to date first,
+/// and files deleted since the last run forgotten. Forgetting only follows a
+/// refresh that worked: a half-filled name index would otherwise wipe out
+/// hours of reading.
+fn fresh_items(app: &AppHandle, index: &SmartIndex) -> Result<(Vec<Item>, Vec<Item>), String> {
     let refreshed = search::bring_up_to_date(app);
-    let pictures = search::pictures(app)?;
-    if refreshed && !pictures.is_empty() {
-        index.forget_others(&pictures).map_err(|e| e.to_string())?;
+    let (pictures, documents) = items(app)?;
+    if refreshed && !(pictures.is_empty() && documents.is_empty()) {
+        let all: Vec<Item> = pictures.iter().chain(&documents).cloned().collect();
+        index.forget_others(&all).map_err(|e| e.to_string())?;
     }
-    Ok(pictures)
+    Ok((pictures, documents))
 }
 
 /// Pictures, shrunk by the phone's own decoders, or opened from disk on a
@@ -486,7 +551,7 @@ struct PhoneSource<'a> {
 }
 
 impl Source for PhoneSource<'_> {
-    fn open(&self, picture: &Picture) -> Result<RgbImage, Missed> {
+    fn open(&self, picture: &Item) -> Result<RgbImage, Missed> {
         #[cfg(mobile)]
         {
             use tauri::plugin::mobile::PluginInvokeError;
@@ -560,7 +625,7 @@ fn notice(progress: Progress) -> Notice {
         .checked_div(progress.total)
         .map_or(0, |p| u32::try_from(p).unwrap_or(1000));
     Notice {
-        title: "Reading photos for smart search".into(),
+        title: "Reading for smart search".into(),
         text: format!("{} of {}", progress.done, progress.total),
         permille: permille.min(1000),
         waiting: false,

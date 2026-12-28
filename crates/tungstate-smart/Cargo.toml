@@ -24,6 +24,15 @@ rustls = { version = "0.23", default-features = false, features = ["ring", "std"
 # Mozilla's roots, built in. reqwest otherwise asks the platform, which on
 # Android needs Java-side setup this app does not do.
 webpki-root-certs = "1"
+# The words in documents. pdf-extract sits on lopdf, both pure Rust; Office,
+# OpenDocument and EPUB files are zips of XML; quick-xml is already in the
+# build, through Tauri.
+pdf-extract = "0.12"
+zip = { workspace = true }
+quick-xml = "0.42"
+# Search shares the name index's query building, so what is typed can never
+# reach SQLite as query syntax in either index.
+tungstate-index = { path = "../tungstate-index" }
 
 [dev-dependencies]
 tempfile = { workspace = true }

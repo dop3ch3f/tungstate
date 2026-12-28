@@ -10,6 +10,7 @@
 //! Only while the app is open, and only when asked: the window refreshes
 //! when Files home or a search opens, never on a timer.
 
+use std::collections::{HashMap, HashSet};
 use std::path::Path;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -17,9 +18,9 @@ use std::time::{Duration, Instant};
 
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State};
-use tungstate_index::{Ask, KINDS, MOST, NameIndex, Order, Share};
+use tungstate_index::{Ask, Hit, KINDS, Kind, MOST, NameIndex, Order, Share};
 
-use crate::App;
+use crate::{App, smart};
 
 /// Two refreshes closer together than this are one: opening Files home and
 /// then a search should not read the phone twice.
@@ -56,13 +57,18 @@ impl Search {
         }
     }
 
-    fn state(&self) -> IndexState {
+    fn state(&self, words: bool) -> IndexState {
         IndexState {
             files: self.index.as_ref().and_then(|i| i.len().ok()).unwrap_or(0),
             building: self.building.load(Ordering::Acquire),
             read: self.read.load(Ordering::Relaxed),
+            words,
         }
     }
+}
+
+fn state_of(app: &App) -> IndexState {
+    app.search.state(smart::is_on(app))
 }
 
 /// How the index stands, for the search window's waiting line.
@@ -71,6 +77,9 @@ pub(crate) struct IndexState {
     files: usize,
     building: bool,
     read: usize,
+    /// Smart search is on, so a search also looks inside photos and
+    /// documents.
+    words: bool,
 }
 
 /// One match, shaped as a file window's entry.
@@ -81,6 +90,23 @@ pub(crate) struct Match {
     is_dir: bool,
     size: u64,
     modified: Option<i64>,
+    /// For a file found by the words inside it: the words around the match,
+    /// each matched word between `tungstate_smart::MARK`s.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    snippet: Option<String>,
+}
+
+impl Match {
+    fn new(hit: Hit, snippet: Option<String>) -> Self {
+        Self {
+            name: hit.name,
+            path: hit.path,
+            is_dir: hit.folder,
+            size: hit.size,
+            modified: hit.modified,
+            snippet,
+        }
+    }
 }
 
 /// The first matches and how many there are in all.
@@ -92,7 +118,7 @@ pub(crate) struct Matches {
 
 #[tauri::command]
 pub(crate) fn index_state(state: State<'_, App>) -> IndexState {
-    state.search.state()
+    state_of(&state)
 }
 
 /// Brings the index up to date in the background, unless it is already
@@ -124,10 +150,10 @@ pub(crate) fn index_refresh(app: AppHandle, state: State<'_, App>) -> IndexState
                 tracing::warn!(%error, "the search index could not be brought up to date");
             }
             search.building.store(false, Ordering::Release);
-            let _ = app.emit("index://progress", search.state());
+            let _ = app.emit("index://progress", state_of(&state));
         });
     }
-    search.state()
+    state_of(&state)
 }
 
 /// Brings the index up to date and waits for it, for smart search, which
@@ -153,12 +179,17 @@ pub(crate) fn bring_up_to_date(app: &AppHandle) -> bool {
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(Instant::now());
     search.building.store(false, Ordering::Release);
-    let _ = app.emit("index://progress", search.state());
+    let _ = app.emit("index://progress", state_of(&state));
     done
 }
 
-/// Every picture the name index lists, for smart search to read.
-pub(crate) fn pictures(app: &AppHandle) -> Result<Vec<tungstate_smart::Picture>, String> {
+/// Every file of `kind` the name index lists that `keep` accepts by name,
+/// for smart search to read.
+pub(crate) fn files_of(
+    app: &AppHandle,
+    kind: Kind,
+    keep: impl Fn(&str) -> bool,
+) -> Result<Vec<tungstate_smart::Item>, String> {
     let state = app.state::<App>();
     let index = state
         .search
@@ -166,10 +197,11 @@ pub(crate) fn pictures(app: &AppHandle) -> Result<Vec<tungstate_smart::Picture>,
         .as_ref()
         .ok_or("Smart search needs the file index, and there was no room for it.")?;
     Ok(index
-        .pictures()
+        .files_of(kind)
         .map_err(|e| e.to_string())?
         .into_iter()
-        .map(|hit| tungstate_smart::Picture {
+        .filter(|hit| keep(&hit.name))
+        .map(|hit| tungstate_smart::Item {
             path: hit.path,
             size: hit.size,
             modified: hit.modified,
@@ -189,26 +221,58 @@ pub(crate) fn find_names(
         .index
         .as_ref()
         .ok_or("Search isn't available: there was no room for its index.")?;
-    let found = index
+    let order = Order::parse(&order);
+    let named = index
         .find(&Ask {
             query: &query,
             hidden,
-            order: Order::parse(&order),
+            order,
             most: MOST,
         })
         .map_err(|e| e.to_string())?;
-    Ok(Matches {
-        total: found.total,
-        entries: found
+    let mut total = named.total;
+    let mut found: Vec<(Hit, Option<String>)> =
+        named.hits.into_iter().map(|hit| (hit, None)).collect();
+
+    // Files whose words match, once smart search is on. One found by its
+    // name is listed once, as a name match.
+    if let Some(read) = state.smart.find_words(&state, &query, MOST) {
+        let by_name: HashSet<&str> = found.iter().map(|(hit, _)| hit.path.as_str()).collect();
+        let fresh: Vec<&str> = read
             .hits
+            .iter()
+            .map(|hit| hit.path.as_str())
+            .filter(|path| !by_name.contains(path))
+            .collect();
+        let mut snippets: HashMap<&str, &str> = read
+            .hits
+            .iter()
+            .map(|hit| (hit.path.as_str(), hit.snippet.as_str()))
+            .collect();
+        // Through the name index, so a file deleted or hidden since it was
+        // read stays out, and the window gets its size and time as they are.
+        let shown = index.at_paths(&fresh, hidden).map_err(|e| e.to_string())?;
+        // Exact unless there were more than a thousand: those past it can't be
+        // checked against the names without reading them all.
+        total += read.total - (read.hits.len() - shown.len());
+        let with_words: Vec<(Hit, Option<String>)> = shown
             .into_iter()
-            .map(|h| Match {
-                name: h.name,
-                path: h.path,
-                is_dir: h.folder,
-                size: h.size,
-                modified: h.modified,
+            .map(|hit| {
+                let snippet = snippets.remove(hit.path.as_str()).map(String::from);
+                (hit, snippet)
             })
+            .collect();
+        found.extend(with_words);
+        if found.len() > MOST {
+            found.sort_by(|(a, _), (b, _)| order.compare(a, b));
+            found.truncate(MOST);
+        }
+    }
+    Ok(Matches {
+        total,
+        entries: found
+            .into_iter()
+            .map(|(hit, snippet)| Match::new(hit, snippet))
             .collect(),
     })
 }
@@ -345,7 +409,7 @@ fn refresh(app: &AppHandle, index: &NameIndex, read: &AtomicUsize) -> Result<(),
             .fold(newest, i64::max);
         index.put(&batch).map_err(|e| e.to_string())?;
         read.fetch_add(batch.len(), Ordering::Relaxed);
-        let _ = app.emit("index://progress", app.state::<App>().search.state());
+        let _ = app.emit("index://progress", state_of(&app.state::<App>()));
         if page.rows.len() < PAGE as usize {
             break;
         }

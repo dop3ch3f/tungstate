@@ -331,6 +331,9 @@ export interface Entry {
   is_dir: boolean;
   size: number;
   modified: number | null;
+  /** Found by a search for the words inside it: the words around the match,
+   *  each matched word between \u0002 and \u0003. */
+  snippet?: string;
 }
 
 /** How the search index stands. */
@@ -341,6 +344,8 @@ export interface IndexState {
   building: boolean;
   /** Names read so far in this refresh. */
   read: number;
+  /** Smart search is on, so a search also looks inside photos and documents. */
+  words: boolean;
 }
 
 /** Smart search, as Settings shows it. */

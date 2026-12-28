@@ -1,26 +1,30 @@
-//! Smart search: what is in each picture, worked out on the device.
+//! Smart search: what is in each photo and document, worked out on the
+//! device.
 //!
-//! Four parts, each usable alone:
+//! Five parts, each usable alone:
 //! - [`models`]: fetching the model files, checked against pinned hashes;
 //! - [`TextReader`]: reading the words in a picture (OCR);
-//! - [`SmartIndex`]: what has been read so far, kept between runs;
-//! - [`run`]: the job that reads every picture not yet read.
+//! - [`documents`]: reading the words in a PDF, Office file or e-book;
+//! - [`SmartIndex`]: what has been read so far, kept between runs, and
+//!   searching it;
+//! - [`run`]: the job that reads every file not yet read.
 //!
 //! Nothing here decides when to run. The app starts the job when asked and
 //! stops it by setting a flag; the job keeps every answer as it goes, so a
-//! stop, a pause or a killed process loses at most the picture in hand, and
+//! stop, a pause or a killed process loses at most the file in hand, and
 //! the next run starts where this one left off.
 
 use image::RgbImage;
 
+pub mod documents;
 mod job;
 pub mod models;
 mod reader;
 mod store;
 
-pub use job::{Ended, Missed, Source, Tick, run};
+pub use job::{Ended, Missed, Source, Tick, picture_words, run};
 pub use reader::{Reader, TextReader};
-pub use store::{Pass, Progress, SmartIndex};
+pub use store::{Found, MARK, Pass, Progress, SmartIndex, TextHit};
 
 /// Anything that can go wrong outside a single picture.
 #[derive(Debug, thiserror::Error)]
@@ -45,9 +49,9 @@ pub enum SmartError {
 /// The crate's result type.
 pub type Result<T> = std::result::Result<T, SmartError>;
 
-/// One picture on the device, as the name index lists it.
+/// One file to read, a photo or a document, as the name index lists it.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Picture {
+pub struct Item {
     /// The full path.
     pub path: String,
     /// Bytes.
