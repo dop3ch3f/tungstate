@@ -409,6 +409,20 @@ fn compile_match(rule: &str, raw: Option<raw::Match>) -> Result<Matcher, PolicyE
         })
         .transpose()?;
 
+    let shows = raw
+        .shows
+        .map(|spanned| {
+            let span = spanned.span();
+            let items = spanned.into_inner().into_vec();
+            if items.iter().any(String::is_empty) {
+                return Err(error("shows", span)(
+                    "what a photo shows cannot be empty".to_string(),
+                ));
+            }
+            Ok(items)
+        })
+        .transpose()?;
+
     Ok(Matcher {
         ext,
         mime,
@@ -416,6 +430,7 @@ fn compile_match(rule: &str, raw: Option<raw::Match>) -> Result<Matcher, PolicyE
         regex,
         size,
         age,
+        shows,
     })
 }
 
@@ -668,6 +683,7 @@ mod raw {
         pub regex: Option<Spanned<String>>,
         pub size: Option<Spanned<String>>,
         pub age: Option<Spanned<String>>,
+        pub shows: Option<Spanned<OneOrMany>>,
     }
 
     #[derive(Debug, Deserialize)]

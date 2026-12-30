@@ -2,6 +2,7 @@ use std::cell::RefCell;
 use std::collections::HashSet;
 use std::io::{BufRead, BufReader, Write};
 use std::net::TcpListener;
+use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use image::RgbImage;
@@ -175,6 +176,53 @@ fn a_deleted_picture_is_forgotten() {
     assert_eq!(due, []);
     assert_eq!(progress.total, 3);
     assert_eq!(index.text("/s/DCIM/d.jpg").unwrap(), None);
+}
+
+#[test]
+fn a_moved_photo_keeps_what_was_read_from_it() {
+    let index = SmartIndex::open_in_memory().unwrap();
+    look_all(&index, &phone());
+    // Organise filed a.jpg into Pets: same name, size and time.
+    let mut later = phone();
+    later[0].path = "/s/DCIM/Pets/a.jpg".into();
+    assert_eq!(index.forget_others(&later).unwrap(), 0);
+
+    assert_eq!(index.due(&later, &[Pass::Text, Pass::Looks]).unwrap().0, []);
+    assert_eq!(
+        index.text("/s/DCIM/Pets/a.jpg").unwrap().as_deref(),
+        Some("words in /s/DCIM/a.jpg")
+    );
+    let paths: Vec<String> = index
+        .looks_like(&toward(0, 1, 1.0), 10)
+        .unwrap()
+        .into_iter()
+        .map(|h| h.path)
+        .collect();
+    assert!(paths.contains(&"/s/DCIM/Pets/a.jpg".to_string()));
+    assert!(!paths.contains(&"/s/DCIM/a.jpg".to_string()));
+}
+
+#[test]
+fn a_moved_photo_that_could_be_either_of_two_new_ones_is_read_again() {
+    let index = SmartIndex::open_in_memory().unwrap();
+    look_all(&index, &phone());
+    let mut later = phone();
+    later[0].path = "/s/DCIM/Pets/a.jpg".into();
+    later.push(picture("/s/DCIM/Food/a.jpg", 10, 1));
+    // Nothing else moved, and a different size or time is a different file.
+    later.push(picture("/s/DCIM/Other/b.jpg", 21, 2));
+    assert_eq!(index.forget_others(&later).unwrap(), 1);
+    let (due, _) = index.due(&later, &[Pass::Text, Pass::Looks]).unwrap();
+    let mut paths: Vec<String> = items(&due).into_iter().map(|i| i.path).collect();
+    paths.sort();
+    assert_eq!(
+        paths,
+        [
+            "/s/DCIM/Food/a.jpg",
+            "/s/DCIM/Other/b.jpg",
+            "/s/DCIM/Pets/a.jpg"
+        ]
+    );
 }
 
 #[test]
@@ -432,11 +480,142 @@ fn clearing_forgets_what_photos_show_too() {
     assert!(!index.has_looks().unwrap());
 }
 
-/// The real models, on two plain pictures. Needs the models: set
-/// `TUNGSTATE_MODELS` to a folder holding them, or it downloads 155 MB.
+/// A sorter whose captions each point along their own axis, so a photo
+/// `toward` a caption's axis scores what it is told for that caption alone.
+fn axes() -> Sorter {
+    let n = groups::captions().count();
+    Sorter::with((0..n).map(|k| toward(k, n, 1.0)))
+}
+
+/// Where `caption` sits in the built-in order.
+fn axis(caption: &str) -> usize {
+    groups::captions()
+        .position(|(_, c)| c == caption)
+        .unwrap_or_else(|| panic!("no caption “{caption}”"))
+}
+
+fn look(index: &SmartIndex, path: &str, vector: &[f32]) {
+    index.record_looks(&picture(path, 1, 1), vector).unwrap();
+}
+
 #[test]
-#[ignore = "needs the 155 MB photo model"]
-fn a_photo_is_found_by_words_for_what_it_shows() {
+fn a_photo_goes_to_the_group_of_its_best_caption() {
+    let index = SmartIndex::open_in_memory().unwrap();
+    let n = groups::captions().count();
+    look(
+        &index,
+        "/s/DCIM/cat.jpg",
+        &toward(axis("a photo of a cat"), n + 1, 0.05),
+    );
+    look(
+        &index,
+        "/s/DCIM/kids.jpg",
+        &toward(axis("a photo of a child"), n + 1, 0.03),
+    );
+    let mut shown: Vec<(String, Group)> = index
+        .sorted(&axes())
+        .unwrap()
+        .iter()
+        .map(|s| (s.path.clone(), s.group))
+        .collect();
+    shown.sort();
+    assert_eq!(
+        shown,
+        [
+            ("/s/DCIM/cat.jpg".to_string(), Group::Pets),
+            ("/s/DCIM/kids.jpg".to_string(), Group::People),
+        ]
+    );
+}
+
+#[test]
+fn a_photo_like_a_decoy_or_like_nothing_much_goes_nowhere() {
+    let index = SmartIndex::open_in_memory().unwrap();
+    let n = groups::captions().count();
+    look(
+        &index,
+        "/s/DCIM/lounge.jpg",
+        &toward(axis("a photo of a room"), n + 1, 0.05),
+    );
+    look(
+        &index,
+        "/s/DCIM/faint.jpg",
+        &toward(axis("a photo of a dog"), n + 1, 0.008),
+    );
+    assert_eq!(*index.sorted(&axes()).unwrap(), []);
+}
+
+#[test]
+fn a_screenshot_goes_in_no_group() {
+    let index = SmartIndex::open_in_memory().unwrap();
+    let n = groups::captions().count();
+    let dog = toward(axis("a photo of a dog"), n + 1, 0.05);
+    look(&index, "/s/Pictures/Screenshots/Screenshot_1.png", &dog);
+    look(&index, "/s/DCIM/screenshots/dog.png", &dog);
+    look(&index, "/s/DCIM/dog.jpg", &dog);
+    let shown = index.sorted(&axes()).unwrap();
+    assert_eq!(shown.len(), 1);
+    assert_eq!(shown[0].path, "/s/DCIM/dog.jpg");
+}
+
+#[test]
+fn sorting_is_kept_until_the_index_changes() {
+    let index = SmartIndex::open_in_memory().unwrap();
+    let n = groups::captions().count();
+    let sorter = axes();
+    look(
+        &index,
+        "/s/DCIM/a.jpg",
+        &toward(axis("a photo of a dog"), n + 1, 0.05),
+    );
+    let first = index.sorted(&sorter).unwrap();
+    assert!(Arc::ptr_eq(&first, &index.sorted(&sorter).unwrap()));
+
+    look(
+        &index,
+        "/s/DCIM/b.jpg",
+        &toward(axis("a photo of food"), n + 1, 0.05),
+    );
+    assert_eq!(index.sorted(&sorter).unwrap().len(), 2);
+    // A deletion reaches the vectors by trigger; it counts as a change too.
+    index
+        .forget_others(&[picture("/s/DCIM/b.jpg", 1, 1)])
+        .unwrap();
+    assert_eq!(index.sorted(&sorter).unwrap().len(), 1);
+}
+
+#[test]
+fn the_built_in_group_vectors_are_for_these_captions() {
+    // Panics if a caption changed and groups.bin wasn't written again.
+    let sorter = Sorter::default();
+    let index = SmartIndex::open_in_memory().unwrap();
+    look(&index, "/s/DCIM/a.jpg", &toward(0, 1, 1.0));
+    index.sorted(&sorter).unwrap();
+    assert!(
+        Group::ALL
+            .iter()
+            .all(|g| Group::from_key(g.key()) == Some(*g))
+    );
+}
+
+/// Writes `groups.bin` from the captions with the real text model. Needs the
+/// models: set `TUNGSTATE_MODELS` to a folder holding them, or it downloads.
+#[test]
+#[ignore = "writes groups.bin with the 65 MB text model"]
+fn writes_the_group_vectors() {
+    let (_fetched, dir) = models_dir();
+    let words = WordLooks::load(&dir).unwrap();
+    let file = groups::vectors_file(&words).unwrap();
+    std::fs::write(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/groups.bin"),
+        file,
+    )
+    .unwrap();
+}
+
+/// The photo models: from `TUNGSTATE_MODELS` if set, or fetched into a
+/// folder that lasts as long as the first half of the answer.
+fn models_dir() -> (tempfile::TempDir, std::path::PathBuf) {
     let fetched = tempfile::tempdir().unwrap();
     let dir = std::env::var_os("TUNGSTATE_MODELS").map_or_else(
         || {
@@ -453,6 +632,15 @@ fn a_photo_is_found_by_words_for_what_it_shows() {
         std::path::PathBuf::from,
     );
     assert_eq!(models::missing(&dir, &models::LOOKS), [] as [&Model; 0]);
+    (fetched, dir)
+}
+
+/// The real models, on two plain pictures. Needs the models: set
+/// `TUNGSTATE_MODELS` to a folder holding them, or it downloads 155 MB.
+#[test]
+#[ignore = "needs the 155 MB photo model"]
+fn a_photo_is_found_by_words_for_what_it_shows() {
+    let (_fetched, dir) = models_dir();
     let mut photo = PhotoLooks::load(&dir).unwrap();
     let words = WordLooks::load(&dir).unwrap();
 

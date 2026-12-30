@@ -17,7 +17,7 @@
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex, mpsc};
+use std::sync::{Arc, LazyLock, Mutex, mpsc};
 use std::time::{Duration, Instant};
 
 use image::RgbImage;
@@ -27,8 +27,9 @@ use tauri_plugin_photos::{Notice, PhotosExt};
 use tungstate_index::Kind;
 use tungstate_smart::models::Model;
 use tungstate_smart::{
-    Due, Ended, Found, Item, LookHit, Missed, Pass, PhotoLooks, Progress, Reading, SmartError,
-    SmartIndex, Source, TextReader, WordLooks, documents, models, picture_readings,
+    Due, Ended, Found, Item, LookHit, Missed, Pass, PhotoLooks, Progress, Reading, Shown,
+    SmartError, SmartIndex, Sorter, Source, TextReader, WordLooks, documents, models,
+    picture_readings,
 };
 
 use crate::{App, lock, search};
@@ -175,6 +176,30 @@ impl Smart {
             .looks_like(&search, most)
             .inspect_err(|error| tracing::warn!(%error, "searching photos failed"))
             .ok()
+    }
+
+    /// Every photo in a group, while finding photos by what they show is on.
+    pub(crate) fn shown(&self, app: &App) -> Option<Arc<Vec<Shown>>> {
+        static SORTER: LazyLock<Sorter> = LazyLock::new(Sorter::default);
+        if !looks_on(app) {
+            return None;
+        }
+        self.index
+            .as_ref()?
+            .sorted(&SORTER)
+            .inspect_err(|error| tracing::warn!(%error, "sorting photos failed"))
+            .ok()
+    }
+
+    /// What each photo shows, by path, for Organise; empty while finding
+    /// photos by what they show is off.
+    pub(crate) fn shows(&self, app: &App) -> crate::govern::Shows {
+        self.shown(app).map_or_else(Default::default, |shown| {
+            shown
+                .iter()
+                .map(|s| (s.path.clone(), s.group.key()))
+                .collect()
+        })
     }
 
     /// The way to the text half of the photo model, starting its thread if

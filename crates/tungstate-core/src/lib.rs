@@ -34,7 +34,7 @@ pub use error::{PolicyError, Warning, line_of};
 pub use plan::{Because, Blast, Op, Parked, Plan, PlanError, Reason, Untouched};
 pub use policy::{Loaded, Mode, Policy, Rule, Symlinks};
 pub use snapshot::Snapshot;
-pub use templates::{TEMPLATES, Template};
+pub use templates::{SMART_TEMPLATES, TEMPLATES, Template};
 
 #[cfg(test)]
 mod dupes_tests;

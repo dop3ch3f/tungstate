@@ -10,7 +10,7 @@ import { bytes, plural } from "../../lib/format";
 import { useConnections } from "../../state/useConnections";
 import { search as finder } from "../../engine/commands";
 import { usePhoneNav } from "../nav";
-import { CARD_LOOK, CATEGORIES, CHATS, HOME_LOOK, PHONE_LOOK, TILES, connectionLook } from "../lib/look";
+import { CARD_LOOK, CATEGORIES, CHATS, GROUP_LABEL, HOME_LOOK, PHONE_LOOK, TILES, connectionLook } from "../lib/look";
 import { connectionOf, nameOf, parentOf, topOf } from "../lib/paths";
 import { useStorage } from "../state/useStorage";
 import { useDiscovery } from "../state/useDiscovery";
@@ -19,7 +19,7 @@ import { standingLine } from "../lib/unlock";
 import { useUnlock } from "../state/useUnlock";
 import PIcon from "../ui/PIcon.vue";
 import PSheet from "../ui/PSheet.vue";
-import type { Category, FoundServer, Tally } from "../../engine/types";
+import type { Category, FoundServer, PhotoGroup, Tally } from "../../engine/types";
 import PThumb from "../ui/PThumb.vue";
 import { useWindows } from "../state/useWindows";
 import PButton from "../ui/PButton.vue";
@@ -35,11 +35,17 @@ const w = useWindows();
 const nav = usePhoneNav();
 const net = useDiscovery();
 const t = useTransfer();
+/** The groups photos fall into by what they show; none while smart search
+ *  isn't looking at photos. */
+const groups = ref<PhotoGroup[]>([]);
+const loadGroups = () => finder.groups().then((got) => (groups.value = got), () => {});
 onMounted(() => {
   // Brings the name index up to date while you look around, so a search
   // opened in a moment has every file in it.
   void store.load().then(() => {
-    if (store.access.value === "full") void finder.refresh().catch(() => {});
+    if (store.access.value !== "full") return;
+    void finder.refresh().catch(() => {});
+    void loadGroups();
   });
   void conns.load();
   if (!net.looked.value) void net.look();
@@ -58,6 +64,7 @@ onUnmounted(() => clearInterval(clock));
 function refresh() {
   menu.value = false;
   void store.load();
+  void loadGroups();
   void conns.load();
   void net.look();
 }
@@ -167,6 +174,16 @@ function within(path: string): string {
             <span class="quiet">{{ tallyOf(c.id) ? bytes(tallyOf(c.id)!.bytes) : "…" }}</span>
           </button>
         </div>
+        <template v-if="groups.length">
+          <h2>In your photos</h2>
+          <div class="groups">
+            <button v-for="g in groups" :key="g.key" class="group" @click="w.go({ kind: 'group', group: g.key })">
+              <span class="cover"><PThumb :name="nameOf(g.cover)" :path="g.cover" fill /></span>
+              <b>{{ GROUP_LABEL[g.key] }}</b>
+              <span class="quiet">{{ plural(g.count, "photo") }}</span>
+            </button>
+          </div>
+        </template>
       </template>
 
       <h2>Connections</h2>
@@ -254,6 +271,12 @@ button.option:active { background: var(--surface-hover); }
 .cat:nth-child(3n) { border-right: 0; }
 .cat:nth-last-child(-n + 3) { border-bottom: 0; }
 .cat b { font-size: 14px; text-align: center; }
+.groups { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px 10px; }
+.group { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-width: 0; padding: 0; font: inherit; text-align: left; color: var(--text); background: none; border: 0; }
+.cover { display: block; width: 100%; margin-bottom: 6px; }
+.group:active .cover { transform: var(--p-press); }
+.group b { font-size: 15px; }
+.group .quiet { font-size: 13px; }
 .app { display: flex; align-items: center; gap: 12px; }
 .none { margin: 0; font-size: 15px; line-height: 1.4; color: var(--text-quiet); }
 .cat .quiet { margin-top: -3px; font-size: 13px; }

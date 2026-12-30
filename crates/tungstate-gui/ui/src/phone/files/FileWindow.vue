@@ -24,7 +24,7 @@ import type { Fetching, IndexState, StoredFile } from "../../engine/types";
 import { bytes, plural, when } from "../../lib/format";
 import PIcon from "../ui/PIcon.vue";
 import { useBack } from "../lib/back";
-import { artOf, CATEGORY_LABEL, endingOf, isPicture, typeOf } from "../lib/look";
+import { artOf, CATEGORY_LABEL, GROUP_LABEL, endingOf, isPicture, typeOf } from "../lib/look";
 import { connectionOf, crumbs, nameOf, parentOf, placeName, topOf } from "../lib/paths";
 import { mediaRows } from "../lib/media";
 import { snippetParts } from "../lib/smart";
@@ -64,7 +64,15 @@ const fetching = ref<{ path: string; done: number; total: number } | null>(null)
 const place = computed(() => w.win.value.place);
 const folder = computed(() => (place.value.kind === "folder" ? place.value.path : null));
 const placeKey = (at: Place) =>
-  at.kind === "folder" ? at.path : at.kind === "category" ? `category:${at.category}` : at.kind === "search" ? `search:${at.query}` : "home";
+  at.kind === "folder"
+    ? at.path
+    : at.kind === "category"
+      ? `category:${at.category}`
+      : at.kind === "group"
+        ? `group:${at.group}`
+        : at.kind === "search"
+          ? `search:${at.query}`
+          : "home";
 const finding = computed(() => (place.value.kind === "search" ? place.value : null));
 /** Every match a search has, past the thousand it lists. */
 const total = ref(0);
@@ -155,6 +163,8 @@ async function load(at: Place, again = false) {
         }
       }
       got = whole ?? asEntries(await phone.categoryFiles(at.category));
+    } else if (at.kind === "group") {
+      got = await finder.group(at.group, w.hidden.value);
     } else if (at.kind === "search") {
       const found = at.query.trim() ? await finder.find(at.query, w.hidden.value, w.win.value.sort) : { total: 0, entries: [] };
       total.value = found.total;
@@ -302,6 +312,7 @@ const top = computed(() => (folder.value ? topOf(folder.value, store.tops.value)
 const atTop = computed(() => !!folder.value && !!top.value && folder.value.replace(/\/+$/, "") === top.value.path.replace(/\/+$/, ""));
 const title = computed(() => {
   if (place.value.kind === "category") return CATEGORY_LABEL[place.value.category];
+  if (place.value.kind === "group") return GROUP_LABEL[place.value.group];
   if (place.value.kind === "search") return "Search";
   if (!folder.value) return "Files";
   return atTop.value ? top.value!.label : nameOf(folder.value);
@@ -646,7 +657,7 @@ const progress = (e: Entry) => (fetching.value?.path === e.path ? fetching.value
       <p v-if="said" class="line">{{ said }}</p>
       <PTrouble v-if="trouble" :error="trouble" />
       <p v-else-if="finding && (!finding.query.trim() || (!shown.length && !loading))" class="line">{{ findLine }}</p>
-      <p v-else-if="!loading && !shown.length" class="line">{{ search ? "Nothing here has that in its name." : place.kind === "category" ? "Nothing of this kind on this phone." : "This folder is empty." }}</p>
+      <p v-else-if="!loading && !shown.length" class="line">{{ search ? "Nothing here has that in its name." : place.kind === "category" ? "Nothing of this kind on this phone." : place.kind === "group" ? "No photos here any more." : "This folder is empty." }}</p>
       <div v-if="loading && slow && !entries.length" class="ghosts" :class="view" aria-hidden="true">
         <div v-for="i in ghosts" :key="i" class="ghost" :style="{ height: `${rowHeight}px` }">
           <span class="gpic" :style="view === 'tiles' ? undefined : { width: `${view === 'detailed' ? 66 : 36}px`, height: `${view === 'detailed' ? 66 : 36}px` }"></span>

@@ -64,9 +64,8 @@ impl Tier {
 #[must_use]
 pub fn tier_of(attribute: &str) -> Option<Tier> {
     match attribute {
-        "name" | "stem" | "ext" | "parent" | "path" | "size" | "mtime" | "now" | "source" => {
-            Some(Tier::Stat)
-        }
+        "name" | "stem" | "ext" | "parent" | "path" | "size" | "mtime" | "now" | "source"
+        | "shows" => Some(Tier::Stat),
         "mime" => Some(Tier::Head),
         "hash" => Some(Tier::Whole),
         other
@@ -82,7 +81,7 @@ pub fn tier_of(attribute: &str) -> Option<Tier> {
 
 /// The attribute names, for an error message that lists what a rule may use.
 pub const VOCABULARY: &str =
-    "name, stem, ext, parent, path, size, mtime, now, source, mime, hash, exif.<Tag>";
+    "name, stem, ext, parent, path, size, mtime, now, source, shows, mime, hash, exif.<Tag>";
 
 /// Everything the classifier may ask about one file.
 ///
@@ -116,6 +115,11 @@ pub struct Attributes {
     pub identity: Option<String>,
     /// Which link brought the file here, from the journal.
     pub source: Option<String>,
+    /// What a photo shows (`people`, `pets`, `food`, `places`, `receipts`,
+    /// `documents`), from the phone's smart index. Like `source` it is known
+    /// from outside the file, so it costs no read; `None` where nothing has
+    /// looked at the photo, or nothing it shows stood out.
+    pub shows: Option<String>,
     /// A cloud drive's placeholder: the bytes are not on this machine, and
     /// reading them would download the file. Nothing that only reads to
     /// look does, so a kind, EXIF or hash is never known for one.
@@ -150,6 +154,7 @@ impl Attributes {
             hash: None,
             identity: None,
             source: None,
+            shows: None,
             online_only: false,
             now,
         }
@@ -213,6 +218,7 @@ impl Attributes {
             "mime" => self.mime.as_deref().and_then(text),
             "hash" => self.hash.as_deref().and_then(text),
             "source" => self.source.as_deref().and_then(text),
+            "shows" => self.shows.as_deref().and_then(text),
             other => {
                 let tag = other.strip_prefix("exif.")?;
                 let raw = self.exif.get(tag)?;

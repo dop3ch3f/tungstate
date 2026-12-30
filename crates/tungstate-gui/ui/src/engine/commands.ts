@@ -236,6 +236,11 @@ export const search = {
   /** Photos that show what the words describe, best first; empty unless
    *  finding photos by what they show is on. */
   looks: (query: string, hidden: boolean) => invoke<T.Entry[]>("find_looks", { query, hidden }),
+  /** The groups photos fall into by what they show, with a count and a
+   *  cover each; empty unless finding photos by what they show is on. */
+  groups: () => invoke<T.PhotoGroup[]>("photo_groups"),
+  /** The photos in one group, clearest first. */
+  group: (key: T.PhotoGroupKey, hidden: boolean) => invoke<T.Entry[]>("photo_group", { key, hidden }),
   /** What a folder's space is made of, from the same index. */
   map: (path: string) => invoke<T.FolderMap>("map_folder", { path }),
 };

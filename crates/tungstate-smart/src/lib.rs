@@ -1,11 +1,13 @@
 //! Smart search: what is in each photo and document, worked out on the
 //! device.
 //!
-//! Six parts, each usable alone:
+//! Seven parts, each usable alone:
 //! - [`models`]: fetching the model files, checked against pinned hashes;
 //! - [`TextReader`]: reading the words in a picture (OCR);
 //! - [`looks`]: what a photo shows, and what a search describes, as vectors
 //!   that can be compared (CLIP);
+//! - [`groups`]: sorting photos into a few groups (people, pets, food…) by
+//!   those vectors;
 //! - [`documents`]: reading the words in a PDF, Office file or e-book;
 //! - [`SmartIndex`]: what has been read so far, kept between runs, and
 //!   searching it;
@@ -19,16 +21,20 @@
 use image::RgbImage;
 
 pub mod documents;
+pub mod groups;
 mod job;
 pub mod looks;
 pub mod models;
 mod reader;
 mod store;
 
+pub use groups::{GROUP_FLOOR, Group, Sorter};
 pub use job::{Ended, Missed, Reading, Source, Tick, picture_readings, run};
 pub use looks::{Looker, PhotoLooks, WordLooks};
 pub use reader::{Reader, TextReader};
-pub use store::{Due, Found, LOOKS_FLOOR, LookHit, MARK, Pass, Progress, SmartIndex, TextHit};
+pub use store::{
+    Due, Found, LOOKS_FLOOR, LookHit, MARK, Pass, Progress, Shown, SmartIndex, TextHit,
+};
 
 /// Anything that can go wrong outside a single picture.
 #[derive(Debug, thiserror::Error)]

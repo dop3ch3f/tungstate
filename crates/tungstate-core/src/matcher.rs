@@ -179,6 +179,8 @@ pub struct Matcher {
     pub size: Option<Interval>,
     /// An age interval in seconds since the last modification.
     pub age: Option<Interval>,
+    /// What the photo shows, any of these; see [`Attributes::shows`].
+    pub shows: Option<Vec<String>>,
 }
 
 /// Why a rule did or did not take a file.
@@ -208,6 +210,7 @@ impl Matcher {
             && self.regex.is_none()
             && self.size.is_none()
             && self.age.is_none()
+            && self.shows.is_none()
     }
 
     /// The attribute names this matcher reads, for the cost model.
@@ -225,6 +228,9 @@ impl Matcher {
         }
         if self.age.is_some() {
             out.push("mtime");
+        }
+        if self.shows.is_some() {
+            out.push("shows");
         }
         out
     }
@@ -325,6 +331,15 @@ impl Matcher {
                 );
             }
         }
+        if let Some(wanted) = &self.shows {
+            match &attrs.shows {
+                None => return fail("shows", "nothing it shows is known".to_string()),
+                Some(shows) if !wanted.contains(shows) => {
+                    return fail("shows", format!("it shows `{shows}`, not {}", list(wanted)));
+                }
+                Some(_) => {}
+            }
+        }
         Verdict::Matched { captures }
     }
 
@@ -358,7 +373,12 @@ impl Matcher {
             (Some(_), None) => false,
             (Some(mine), Some(theirs)) => mine.subsumes(theirs),
         };
-        ext_ok && mime_ok && size_ok && age_ok
+        let shows_ok = match (&self.shows, &later.shows) {
+            (None, _) => true,
+            (Some(_), None) => false,
+            (Some(mine), Some(theirs)) => theirs.iter().all(|s| mine.contains(s)),
+        };
+        ext_ok && mime_ok && size_ok && age_ok && shows_ok
     }
 }
 

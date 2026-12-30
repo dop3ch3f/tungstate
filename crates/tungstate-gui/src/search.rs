@@ -313,6 +313,68 @@ pub(crate) fn find_looks(
         .collect())
 }
 
+/// One group of photos, for its tile on Files home.
+#[derive(Debug, Clone, Serialize)]
+pub(crate) struct PhotoGroup {
+    /// `pets`, `food`…
+    key: &'static str,
+    /// How many photos are in it.
+    count: usize,
+    /// The photo that shows it most clearly, for the tile.
+    cover: String,
+}
+
+/// The groups photos fall into by what they show, each with a count and a
+/// cover; only groups with photos, in a fixed order. Empty while finding
+/// photos by what they show is off.
+#[tauri::command(async)]
+pub(crate) fn photo_groups(state: State<'_, App>) -> Vec<PhotoGroup> {
+    let Some(shown) = state.smart.shown(&state) else {
+        return Vec::new();
+    };
+    tungstate_smart::Group::ALL
+        .into_iter()
+        .filter_map(|group| {
+            let of = shown.iter().filter(|s| s.group == group);
+            let count = of.clone().count();
+            let cover = of.max_by(|a, b| a.score.total_cmp(&b.score))?;
+            Some(PhotoGroup {
+                key: group.key(),
+                count,
+                cover: cover.path.clone(),
+            })
+        })
+        .collect()
+}
+
+/// The photos in one group, clearest first.
+#[tauri::command(async)]
+pub(crate) fn photo_group(
+    key: String,
+    hidden: bool,
+    state: State<'_, App>,
+) -> Result<Vec<Match>, String> {
+    let index = state
+        .search
+        .index
+        .as_ref()
+        .ok_or("Search isn't available: there was no room for its index.")?;
+    let group = tungstate_smart::Group::from_key(&key).ok_or("There's no such group.")?;
+    let Some(shown) = state.smart.shown(&state) else {
+        return Ok(Vec::new());
+    };
+    let mut of: Vec<&tungstate_smart::Shown> = shown.iter().filter(|s| s.group == group).collect();
+    of.sort_by(|a, b| b.score.total_cmp(&a.score));
+    let paths: Vec<&str> = of.iter().map(|s| s.path.as_str()).collect();
+    // A photo deleted since smart search last ran stays out.
+    Ok(index
+        .at_paths(&paths, hidden)
+        .map_err(|e| e.to_string())?
+        .into_iter()
+        .map(|hit| Match::new(hit, None))
+        .collect())
+}
+
 /// The storage map shows this many folders one by one; past it, a tile would
 /// be too thin to tap, so the rest are drawn as one.
 const MAP_MOST: usize = 40;

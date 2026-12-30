@@ -13,7 +13,7 @@ use serde::Serialize;
 use crate::plan::Op;
 use crate::policy::Policy;
 use crate::snapshot::Snapshot;
-use crate::templates::TEMPLATES;
+use crate::templates::{TEMPLATES, Template};
 
 /// One move, for showing an example rather than only a count.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -80,6 +80,14 @@ pub fn against(snapshot: &Snapshot, also: &[(String, String)]) -> Vec<Outcome> {
     mine.chain(built_in)
         .map(|(name, summary, body)| one(&name, &summary, &body, snapshot, of))
         .collect()
+}
+
+/// What one layout would do to the folder, as [`against`] answers for each
+/// built-in one; for a layout outside [`TEMPLATES`], such as a smart one.
+#[must_use]
+pub fn outcome(template: &Template, snapshot: &Snapshot) -> Outcome {
+    let of = snapshot.entries.iter().filter(|e| !e.is_dir).count();
+    one(template.name, template.summary, template.body, snapshot, of)
 }
 
 fn one(name: &str, summary: &str, body: &str, snapshot: &Snapshot, of: usize) -> Outcome {

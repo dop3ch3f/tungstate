@@ -2,7 +2,7 @@
 // of its kind, the desktop's kind colours. One place, so every window and the
 // Connections tab draw a file the same way.
 
-import type { Category } from "../../engine/types";
+import type { Category, PhotoGroupKey } from "../../engine/types";
 import type { Art } from "../../lib/pixels";
 import { kind } from "../../lib/format";
 import { connectionOf, topOf, type Top } from "./paths";
@@ -99,6 +99,16 @@ export function folderLook(path: string, volumes: (Top & { removable: boolean })
 }
 
 export const CATEGORY_LABEL = Object.fromEntries(CATEGORIES.map((c) => [c.id, c.label])) as Record<Category, string>;
+
+/** What each group of photos is called on screen. */
+export const GROUP_LABEL: Record<PhotoGroupKey, string> = {
+  people: "People",
+  pets: "Pets",
+  food: "Food",
+  places: "Places",
+  receipts: "Receipts",
+  documents: "Documents",
+};
 
 const PICTURE = /\.(jpe?g|png|gif|webp|heic|heif|bmp|avif|tiff?)$/i;
 

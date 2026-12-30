@@ -629,7 +629,11 @@ fn compare_folder(
     root: String,
     state: State<'_, App>,
 ) -> Result<Vec<tungstate_core::compare::Outcome>, String> {
-    govern::compare(&govern::open(&root, &state.journal)?)
+    govern::compare(
+        &govern::open(&root, &state.journal)?,
+        &state.smart.shows(&state),
+        smart::looks_on(&state),
+    )
 }
 
 #[tauri::command(async)]
@@ -639,7 +643,11 @@ fn rules_text(root: String, state: State<'_, App>) -> Result<String, String> {
 
 #[tauri::command(async)]
 fn folder_preview(root: String, state: State<'_, App>) -> Result<govern::PreviewView, String> {
-    govern::preview(&govern::open(&root, &state.journal)?, &state.journal)
+    govern::preview(
+        &govern::open(&root, &state.journal)?,
+        &state.journal,
+        &state.smart.shows(&state),
+    )
 }
 
 #[tauri::command(async)]
@@ -658,7 +666,7 @@ fn tidy_folder(root: String, state: State<'_, App>) -> Result<govern::TidyDone, 
     )
     .map_err(|e| e.to_string())?;
 
-    let (_, snapshot, plan) = govern::plan_for(&spot)?;
+    let (_, snapshot, plan) = govern::plan_for(&spot, &state.smart.shows(&state))?;
     if plan.ops.is_empty() {
         return Ok(govern::TidyDone {
             moved: 0,
@@ -3501,6 +3509,8 @@ pub fn run() {
             search::index_refresh,
             search::find_names,
             search::find_looks,
+            search::photo_groups,
+            search::photo_group,
             search::map_folder,
             smart::smart_state,
             smart::smart_switch,

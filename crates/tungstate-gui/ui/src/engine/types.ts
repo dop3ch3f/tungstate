@@ -963,6 +963,16 @@ export type Category =
   | "whatsapp" | "business" | "telegram" | "signal";
 export type Categories = Record<Category, Tally>;
 
+/** A group photos fall into by what they show, from smart search. */
+export type PhotoGroupKey = "people" | "pets" | "food" | "places" | "receipts" | "documents";
+/** One group's tile on Files home. */
+export interface PhotoGroup {
+  key: PhotoGroupKey;
+  count: number;
+  /** The photo that shows it most clearly. */
+  cover: string;
+}
+
 /** The order a category's first few files are picked in. */
 export type Order = "newest" | "oldest" | "name" | "largest";
 

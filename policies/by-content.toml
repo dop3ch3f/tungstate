@@ -1,0 +1,44 @@
+# One directory per thing a photo shows: people, pets, food, places,
+# receipts, documents.
+#
+# What a photo shows comes from the phone's smart search, which has to have
+# looked at it first. A photo it hasn't looked at, or one where nothing stood
+# out, matches no rule and stays where it is: there's no inbox on purpose.
+
+[folder]
+name = "by-content"
+ignore = [".DS_Store", "Thumbs.db", "*.part", "*.crdownload"]
+
+[defaults]
+cooldown = "30s"
+on_conflict = "rename"
+
+[[rule]]
+name = "people"
+path = "People"
+match = { shows = "people" }
+
+[[rule]]
+name = "pets"
+path = "Pets"
+match = { shows = "pets" }
+
+[[rule]]
+name = "food"
+path = "Food"
+match = { shows = "food" }
+
+[[rule]]
+name = "places"
+path = "Places"
+match = { shows = "places" }
+
+[[rule]]
+name = "receipts"
+path = "Receipts"
+match = { shows = "receipts" }
+
+[[rule]]
+name = "documents"
+path = "Documents"
+match = { shows = "documents" }

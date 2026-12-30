@@ -37,6 +37,24 @@ useTheme().set({ look: (params.get("look") as LookId | null) ?? "clean", tone: p
 
 const shop = params.has("shop");
 if (shop) dress();
+else if (params.has("groups")) showGroups();
+/** Real photos for the group shots, from `./groups/<key>-<n>.jpg`. Kept on
+ *  the machine taking the shots, not in the repository: they're other
+ *  people's photos. Without them every tile shows its kind's mark. */
+function showGroups() {
+  const local = import.meta.glob<string>("./groups/*.jpg", { eager: true, query: "?url", import: "default" });
+  const byName = new Map(Object.entries(local).map(([file, url]) => [file.split("/").pop()!, url]));
+  const real = window.fetch.bind(window);
+  window.fetch = (input, init) => {
+    const path = /\/f\?p=([^&]+)/.exec(String(input))?.[1];
+    const name = path ? decodeURIComponent(path).split("/").pop()! : "";
+    const [key, n] = name.replace(/\.jpg$/, "").split("-");
+    // Each group has a few photos; the list repeats them.
+    const count = [...byName.keys()].filter((f) => f.startsWith(`${key}-`)).length;
+    const url = count ? byName.get(`${key}-${Number(n) % count}.jpg`) : undefined;
+    return url ? real(url, init) : real(input, init);
+  };
+}
 /** Real pictures for the engine's `thumb` scheme, and the phone's own font. */
 function dress() {
   const photos = Object.values(import.meta.glob<string>("./shop/*.jpg", { eager: true, query: "?url", import: "default" }));
@@ -133,6 +151,16 @@ function findLooks(query: string): T.Entry[] {
     .filter((m) => m.score > 0)
     .sort((a, b) => b.score - a.score)
     .flatMap((m) => all.filter((e) => e.path === m.path));
+}
+/** The groups photos fall into, with `looks=on`: as many as a phone with a
+ *  few thousand photos might have. */
+const GROUP_COUNTS: [T.PhotoGroupKey, number][] = [["people", 412], ["pets", 86], ["food", 143], ["places", 297], ["receipts", 23], ["documents", 58]];
+const CAMERA = "/storage/emulated/0/DCIM/Camera";
+function groupPhotos(key: T.PhotoGroupKey): T.Entry[] {
+  const n = GROUP_COUNTS.find(([k]) => k === key)?.[1] ?? 0;
+  return Array.from({ length: Math.min(n, 40) }, (_, i) => ({
+    name: `${key}-${i}.jpg`, path: `${CAMERA}/${key}-${i}.jpg`, is_dir: false, size: 2_400_000 + ((i * 7) % 11) * 310_000, modified: Date.now() - i * 86_400_000 * 3,
+  }));
 }
 const PHONE = "/storage/emulated/0";
 const WA = `${PHONE}/Android/media/com.whatsapp/WhatsApp/Media`;
@@ -345,6 +373,8 @@ function answer(cmd: string, a: Record<string, unknown>): unknown {
     case "map_folder": return mapOf(String(a.path));
     case "find_names": return findNames(indexReading ? "" : String(a.query));
     case "find_looks": return findLooks(String(a.query));
+    case "photo_groups": return smartNow.on && smartNow.looks ? GROUP_COUNTS.map(([key, count]) => ({ key, count, cover: `${CAMERA}/${key}-0.jpg` })) satisfies T.PhotoGroup[] : [];
+    case "photo_group": return groupPhotos(a.key as T.PhotoGroupKey);
     case "plugin:photos|files_access": return filesAccess;
     case "plugin:photos|ask_files": filesAccess = "full"; return filesAccess;
     case "plugin:photos|categories":
@@ -478,6 +508,9 @@ function answer(cmd: string, a: Record<string, unknown>): unknown {
     case "compare_folder": return [
       { name: "downloads", summary: "By year, then by the app it came from, then by kind", loads: true, settles: true, files: 1204, of: 1310, bytes: 4 * GB, created: 23, removed: 0, example: { from: "Download/IMG-20260411-WA0003.jpg", to: "2026/WhatsApp/Images/jpg/IMG-20260411-WA0003.jpg" } },
       { name: "by-type", summary: "By kind, then by file type", loads: true, settles: true, files: 1204, of: 1310, bytes: 4 * GB, created: 9, removed: 0, example: { from: "Download/report.pdf", to: "Documents/pdf/report.pdf" } },
+      ...(smartNow.on && smartNow.looks
+        ? [{ name: "by-content", summary: "Sort photos by what they show", loads: true, settles: true, files: 846, of: 1310, bytes: 2 * GB, created: 6, removed: 0, example: { from: "Download/IMG_20260411_1203.jpg", to: "Pets/IMG_20260411_1203.jpg" } }]
+        : []),
     ];
     case "govern_folder": case "give_rules": return null;
     case "folder_preview": return {
@@ -515,6 +548,7 @@ const opening = params.get("open");
 if (opening)
   useWindows().go(
     opening.startsWith("category:") ? { kind: "category", category: opening.slice(9) as T.Category }
+    : opening.startsWith("group:") ? { kind: "group", group: opening.slice(6) as T.PhotoGroupKey }
     : opening.startsWith("map:") ? { kind: "map", path: opening.slice(4) }
     : { kind: "folder", path: opening },
   );

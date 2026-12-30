@@ -5,16 +5,17 @@
 // Module-level, so every screen sees the same tabs.
 
 import { computed, reactive, ref } from "vue";
-import type { Category } from "../../engine/types";
+import type { Category, PhotoGroupKey } from "../../engine/types";
 import { parentOf } from "../lib/paths";
 import { storedView, type View } from "../lib/views";
 
-/** Where a window is: Files home, a folder, one category tile's files, or
- *  what a search found. */
+/** Where a window is: Files home, a folder, one category tile's files, one
+ *  group of photos, or what a search found. */
 export type Place =
   | { kind: "home" }
   | { kind: "folder"; path: string }
   | { kind: "category"; category: Category }
+  | { kind: "group"; group: PhotoGroupKey }
   | { kind: "search"; query: string }
   | { kind: "map"; path: string };
 

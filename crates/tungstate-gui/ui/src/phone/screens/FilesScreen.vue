@@ -9,7 +9,7 @@ import FilesHome from "../files/FilesHome.vue";
 import FileWindow from "../files/FileWindow.vue";
 import MapWindow from "../files/MapWindow.vue";
 import { useConnections } from "../../state/useConnections";
-import { CATEGORIES, HOME_LOOK, folderLook, type Look } from "../lib/look";
+import { CATEGORIES, GROUP_LABEL, HOME_LOOK, folderLook, type Look } from "../lib/look";
 import { nameOf, topOf } from "../lib/paths";
 import { useStorage } from "../state/useStorage";
 import { HOME, useWindows, type Place } from "../state/useWindows";
@@ -32,6 +32,7 @@ function face(p: Place, i: number): Face {
     const c = CATEGORIES.find((x) => x.id === p.category)!;
     return { art: c.art, tint: c.tint, light: false, name: c.label, on: "This phone" };
   }
+  if (p.kind === "group") return { art: "photo", tint: "var(--raw-kind-image)", light: false, name: GROUP_LABEL[p.group], on: "In your photos" };
   if (p.kind === "map") {
     const top = topOf(p.path, store.tops.value);
     const atTop = top && p.path.replace(/\/+$/, "") === top.path.replace(/\/+$/, "");

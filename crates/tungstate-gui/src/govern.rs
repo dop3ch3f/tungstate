@@ -15,6 +15,24 @@ use tungstate_core::plan::{Op, Plan, Reason};
 use tungstate_core::{Policy, Snapshot};
 use tungstate_journal::{Endpoint, Journal};
 
+/// What each photo shows, by full path (`pets`, `food`…), from smart search,
+/// for rules that sort by it. Empty where nothing is known, as on a desktop.
+pub type Shows = std::collections::HashMap<String, &'static str>;
+
+/// Fills in what each file in `snapshot` shows, where `shows` knows. Only a
+/// folder on this device can be in smart search's index.
+fn label(spot: &Spot, snapshot: &mut Snapshot, shows: &Shows) {
+    if shows.is_empty() || spot.end.connection.is_some() {
+        return;
+    }
+    let root = spot.end.path.to_string_lossy();
+    let root = root.trim_end_matches('/');
+    for entry in snapshot.entries.iter_mut().filter(|e| !e.is_dir) {
+        let path = format!("{root}/{}", entry.relative_path());
+        entry.shows = shows.get(&path).map(|&key| key.to_string());
+    }
+}
+
 /// Where a policy lives, relative to the folder it governs.
 pub const POLICY_RELATIVE: &str = ".tungstate/policy.toml";
 
@@ -201,10 +219,11 @@ fn describe_policy_error(text: &str, error: &tungstate_core::PolicyError) -> Str
 ///
 /// # Errors
 /// A sentence, ready to put on screen.
-pub fn preview(spot: &Spot, journal: &Journal) -> Result<PreviewView, String> {
+pub fn preview(spot: &Spot, journal: &Journal, shows: &Shows) -> Result<PreviewView, String> {
     let policy = rules_at(spot)?;
-    let before =
+    let mut before =
         tungstate_attrs::survey(spot.backend.as_ref(), &policy).map_err(|e| e.to_string())?;
+    label(spot, &mut before, shows);
     let plan = policy.plan(&before);
 
     // The "after" tree is the snapshot the planner already computed on paper
@@ -502,19 +521,33 @@ pub fn learn(spot: &Spot) -> Result<LearnedView, String> {
     )))
 }
 
-/// What every starting layout would do to this folder.
+/// What every starting layout would do to this folder. With `smart`, the layouts that sort by what photos show are tried too,
+/// as they are only worth offering where smart search knows that.
 ///
 /// # Errors
 /// A sentence, if the folder cannot be walked.
-pub fn compare(spot: &Spot) -> Result<Vec<tungstate_core::compare::Outcome>, String> {
-    let snapshot = probe_survey(spot)?;
+pub fn compare(
+    spot: &Spot,
+    shows: &Shows,
+    smart: bool,
+) -> Result<Vec<tungstate_core::compare::Outcome>, String> {
+    let mut snapshot = probe_survey(spot)?;
+    label(spot, &mut snapshot, shows);
     // The folder's own rules first, so every other row reads as a change from
     // where it actually is rather than from nothing.
     let mut also = Vec::new();
     if let Ok(text) = rules_text(spot) {
         also.push(("(the rules you have)".to_string(), text));
     }
-    Ok(tungstate_core::compare::against(&snapshot, &also))
+    let mut outcomes = tungstate_core::compare::against(&snapshot, &also);
+    if smart {
+        outcomes.extend(
+            tungstate_core::SMART_TEMPLATES
+                .iter()
+                .map(|t| tungstate_core::compare::outcome(t, &snapshot)),
+        );
+    }
+    Ok(outcomes)
 }
 
 /// Walk a folder that may have no rules of its own yet.
@@ -562,10 +595,11 @@ pub fn label_for(target: &str) -> String {
 ///
 /// # Errors
 /// A sentence.
-pub fn plan_for(spot: &Spot) -> Result<(Policy, Snapshot, Plan), String> {
+pub fn plan_for(spot: &Spot, shows: &Shows) -> Result<(Policy, Snapshot, Plan), String> {
     let policy = rules_at(spot)?;
-    let snapshot =
+    let mut snapshot =
         tungstate_attrs::survey(spot.backend.as_ref(), &policy).map_err(|e| e.to_string())?;
+    label(spot, &mut snapshot, shows);
     let plan = policy.plan(&snapshot);
     Ok((policy, snapshot, plan))
 }
@@ -606,7 +640,7 @@ mod tests {
         // The whole point of the screen: the eye follows one file from the
         // left to the right, so it has to be marked on both sides.
         let dir = messy();
-        let view = preview(&spot(dir.path()), &journal()).expect("preview");
+        let view = preview(&spot(dir.path()), &journal(), &Shows::new()).expect("preview");
 
         let before_moving: Vec<&str> = view
             .before
@@ -629,7 +663,7 @@ mod tests {
         // It is the planner's own paper model rather than a second guess, so
         // the screen cannot promise something the executor will not do.
         let dir = messy();
-        let view = preview(&spot(dir.path()), &journal()).expect("preview");
+        let view = preview(&spot(dir.path()), &journal(), &Shows::new()).expect("preview");
         let after: Vec<&str> = view.after.iter().map(|e| e.path.as_str()).collect();
         assert!(after.contains(&"Text/a.txt"), "{after:?}");
         assert!(after.contains(&"keep.bin"));
@@ -639,7 +673,7 @@ mod tests {
     #[test]
     fn a_preview_counts_what_would_move_and_what_there_is() {
         let dir = messy();
-        let view = preview(&spot(dir.path()), &journal()).expect("preview");
+        let view = preview(&spot(dir.path()), &journal(), &Shows::new()).expect("preview");
         assert_eq!(view.files, 1);
         assert_eq!(view.of, 3);
         assert!(!view.tidy);
@@ -658,7 +692,7 @@ mod tests {
         )
         .unwrap();
         std::fs::write(dir.path().join("a.txt"), b"x").unwrap();
-        let view = preview(&spot(dir.path()), &journal()).expect("preview");
+        let view = preview(&spot(dir.path()), &journal(), &Shows::new()).expect("preview");
         assert!(view.tidy);
         assert_eq!(view.waiting, 0);
     }
@@ -675,7 +709,7 @@ mod tests {
         )
         .unwrap();
         std::fs::write(dir.path().join("a.txt"), b"x").unwrap();
-        let view = preview(&spot(dir.path()), &journal()).expect("preview");
+        let view = preview(&spot(dir.path()), &journal(), &Shows::new()).expect("preview");
         assert!(view.tidy, "nothing would move");
         assert_eq!(view.waiting, 1, "but only because it is too recent");
         assert!(view.longest_wait > 0);
@@ -684,7 +718,7 @@ mod tests {
     #[test]
     fn a_reason_is_given_in_words_somebody_would_use() {
         let dir = messy();
-        let view = preview(&spot(dir.path()), &journal()).expect("preview");
+        let view = preview(&spot(dir.path()), &journal(), &Shows::new()).expect("preview");
         let junk = view
             .left_alone
             .iter()
@@ -762,7 +796,7 @@ mod tests {
         // operation count, which also counts every directory the plan makes
         // and every one its moves empty. The two numbers must not be swapped.
         let dir = messy();
-        let (_, _, plan) = plan_for(&spot(dir.path())).expect("plan");
+        let (_, _, plan) = plan_for(&spot(dir.path()), &Shows::new()).expect("plan");
 
         assert_eq!(plan.blast.files, 1, "only a.txt moves");
         assert!(
@@ -783,7 +817,7 @@ mod tests {
     #[test]
     fn a_file_left_behind_is_not_counted_as_moved() {
         let dir = messy();
-        let (_, _, plan) = plan_for(&spot(dir.path())).expect("plan");
+        let (_, _, plan) = plan_for(&spot(dir.path()), &Shows::new()).expect("plan");
         assert_eq!(files_moved(&plan, 1, 0), 0, "the one mover was skipped");
         assert_eq!(files_moved(&plan, 0, 1), 0, "or it failed");
         assert_eq!(files_moved(&plan, 9, 9), 0, "and it never goes negative");
@@ -811,7 +845,8 @@ mod tests {
     #[test]
     fn the_window_can_ask_what_every_layout_would_do() {
         let dir = messy();
-        let outcomes = compare(&spot(dir.path())).expect("a folder can be compared");
+        let outcomes =
+            compare(&spot(dir.path()), &Shows::new(), false).expect("a folder can be compared");
 
         // The folder's own rules first, then every built-in layout.
         assert_eq!(outcomes[0].name, "(the rules you have)");
@@ -819,6 +854,60 @@ mod tests {
         assert!(outcomes.iter().all(|o| o.loads));
         // Counts, not sentences: the window decides how to say it.
         assert!(outcomes.iter().any(|o| o.files > 0));
+    }
+
+    #[test]
+    fn photos_are_organised_by_what_smart_search_saw_in_them() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let an_hour_ago = std::time::SystemTime::now() - std::time::Duration::from_secs(3600);
+        for name in ["dog.jpg", "lunch.jpg", "unknown.jpg"] {
+            let path = dir.path().join(name);
+            std::fs::write(&path, b"jpeg").unwrap();
+            // Past the layout's cooldown, which leaves fresh files alone.
+            std::fs::File::options()
+                .write(true)
+                .open(&path)
+                .and_then(|f| f.set_modified(an_hour_ago))
+                .unwrap();
+        }
+        let root = dir.path().to_str().expect("utf-8").trim_end_matches('/');
+        let shows: Shows = [
+            (format!("{root}/dog.jpg"), "pets"),
+            (format!("{root}/lunch.jpg"), "food"),
+        ]
+        .into_iter()
+        .collect();
+        let spot = spot(dir.path());
+
+        // Offered only where smart search knows what photos show.
+        let named = |smart| {
+            compare(&spot, &shows, smart)
+                .expect("compared")
+                .into_iter()
+                .find(|o| o.name == "by-content")
+        };
+        assert!(named(false).is_none());
+        assert_eq!(named(true).expect("offered").files, 2);
+
+        write_layout(&spot, "by-content").expect("rules written");
+        let view = preview(&spot, &journal(), &shows).expect("preview");
+        let mut moves: Vec<(&str, &str)> = view
+            .moves
+            .iter()
+            .map(|m| (m.from.as_str(), m.to.as_str()))
+            .collect();
+        moves.sort_unstable();
+        assert_eq!(
+            moves,
+            [("dog.jpg", "Pets/dog.jpg"), ("lunch.jpg", "Food/lunch.jpg")]
+        );
+        // Without smart search nothing is known, so nothing moves.
+        assert_eq!(
+            preview(&spot, &journal(), &Shows::new())
+                .expect("preview")
+                .files,
+            0
+        );
     }
 
     /// The result of a tidy arrives as numbers. A window that receives

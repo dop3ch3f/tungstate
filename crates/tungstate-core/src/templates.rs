@@ -80,10 +80,27 @@ pub const TEMPLATES: &[Template] = &[
     },
 ];
 
-/// One layout by name.
+/// Layouts that sort by what the phone's smart search found in each photo.
+///
+/// Apart from [`TEMPLATES`] because only the phone knows what a photo shows:
+/// on a desktop or the command line every file would stay put, so a picker
+/// there should not offer them.
+pub const SMART_TEMPLATES: &[Template] = &[Template {
+    name: "by-content",
+    summary: "Sort photos by what they show",
+    detail: "People, pets, food, places, receipts and documents each get a \
+             directory, from what smart search saw in each photo. Photos it \
+             hasn't looked at, or that show none of these, stay where they are.",
+    body: include_str!("../../../policies/by-content.toml"),
+}];
+
+/// One layout by name, smart ones included.
 #[must_use]
 pub fn template(name: &str) -> Option<&'static Template> {
-    TEMPLATES.iter().find(|t| t.name == name)
+    TEMPLATES
+        .iter()
+        .chain(SMART_TEMPLATES)
+        .find(|t| t.name == name)
 }
 
 /// Every layout's name, for an error message that lists the choices.

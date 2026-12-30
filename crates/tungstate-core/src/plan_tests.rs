@@ -753,7 +753,10 @@ fn an_ordinary_policy_settles() {
 
 #[test]
 fn every_starter_layout_loads_without_a_warning() {
-    for template in crate::templates::TEMPLATES {
+    for template in crate::templates::TEMPLATES
+        .iter()
+        .chain(crate::templates::SMART_TEMPLATES)
+    {
         let loaded = Policy::parse(template.body)
             .unwrap_or_else(|e| panic!("`{}` does not parse: {e}", template.name));
         assert!(
@@ -774,7 +777,10 @@ fn every_starter_layout_loads_without_a_warning() {
 fn every_starter_layout_describes_itself() {
     // The picker shows these, so an empty one is a blank row in a list
     // somebody is choosing from.
-    for template in crate::templates::TEMPLATES {
+    for template in crate::templates::TEMPLATES
+        .iter()
+        .chain(crate::templates::SMART_TEMPLATES)
+    {
         assert!(!template.summary.is_empty(), "{}", template.name);
         assert!(!template.detail.is_empty(), "{}", template.name);
         assert!(
@@ -802,7 +808,10 @@ fn every_starter_layout_settles_on_a_messy_folder() {
         "nested/deep/thing.txt",
         "Documents/already.pdf",
     ]);
-    for template in crate::templates::TEMPLATES {
+    for template in crate::templates::TEMPLATES
+        .iter()
+        .chain(crate::templates::SMART_TEMPLATES)
+    {
         let policy = Policy::parse(template.body).expect("parses").policy;
         let plan = policy.plan(&snap);
         assert!(
@@ -820,6 +829,84 @@ fn every_starter_layout_settles_on_a_messy_folder() {
             template.name
         );
     }
+}
+
+#[test]
+fn photos_go_by_what_they_show_and_the_rest_stay_put() {
+    // `plain.jpg` stands for a photo that showed nothing in particular, and
+    // `notes.pdf` for a file that isn't a photo: neither knows what it shows.
+    let mut snap = folder(&["dog.jpg", "lunch.jpg", "plain.jpg", "notes.pdf"]);
+    for entry in &mut snap.entries {
+        entry.shows = match entry.name.as_str() {
+            "dog.jpg" => Some("pets".to_string()),
+            "lunch.jpg" => Some("food".to_string()),
+            _ => None,
+        };
+    }
+    let template = crate::templates::template("by-content").expect("by-content");
+    let policy = Policy::parse(template.body).expect("parses").policy;
+    let plan = policy.plan(&snap);
+
+    let mut moved = moves(&plan);
+    moved.sort();
+    assert_eq!(
+        moved,
+        [
+            ("dog.jpg".to_string(), "Pets/dog.jpg".to_string()),
+            ("lunch.jpg".to_string(), "Food/lunch.jpg".to_string()),
+        ]
+    );
+    // What a photo shows travels with it, so once filed it stays filed.
+    let after = plan.apply_to(&snap).expect("executable");
+    let again = policy.plan(&after);
+    assert!(again.ops.is_empty(), "{:?}", again.ops);
+}
+
+#[test]
+fn a_shows_rule_says_why_it_passed_a_photo_over() {
+    let policy = Policy::parse(
+        "[folder]\nname = \"t\"\n[[rule]]\nname = \"pets\"\npath = \"Pets\"\nmatch = { shows = \"pets\" }\n",
+    )
+    .expect("parses")
+    .policy;
+    let matcher = &policy.rules[0].matcher;
+    let mut photo = at("cake.jpg", 10);
+    assert!(matches!(
+        matcher.test(&photo),
+        crate::matcher::Verdict::Failed { constraint: "shows", ref reason } if reason == "nothing it shows is known"
+    ));
+    photo.shows = Some("food".to_string());
+    assert!(matches!(
+        matcher.test(&photo),
+        crate::matcher::Verdict::Failed { constraint: "shows", ref reason } if reason == "it shows `food`, not `pets`"
+    ));
+    photo.shows = Some("pets".to_string());
+    assert!(matches!(
+        matcher.test(&photo),
+        crate::matcher::Verdict::Matched { .. }
+    ));
+}
+
+#[test]
+fn a_shows_rule_hides_a_later_one_only_when_it_takes_all_it_would() {
+    let warnings = |second: &str| {
+        Policy::parse(&format!(
+            "[folder]\nname = \"t\"\n\
+             [[rule]]\nname = \"a\"\npath = \"A\"\nmatch = {{ shows = [\"pets\", \"food\"] }}\n\
+             [[rule]]\nname = \"b\"\npath = \"B\"\nmatch = {{ shows = {second} }}\n"
+        ))
+        .expect("parses")
+        .warnings
+        .len()
+    };
+    assert_eq!(warnings("\"food\""), 1);
+    assert_eq!(warnings("\"people\""), 0);
+}
+
+#[test]
+fn a_smart_layout_is_found_by_name_but_not_offered_everywhere() {
+    assert!(crate::templates::template("by-content").is_some());
+    assert!(!crate::templates::names().contains(&"by-content"));
 }
 
 #[test]

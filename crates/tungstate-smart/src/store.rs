@@ -11,10 +11,11 @@
 
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
-use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use rusqlite::{Connection, OptionalExtension, params};
 
+use crate::groups::{self, Group, Sorter};
 use crate::{Item, Result, SmartError};
 
 /// The newest table layout. Older files are brought up to it, step by step.
@@ -155,7 +156,7 @@ pub const LOOKS_FLOOR: f32 = 0.015;
 /// A vector's numbers are kept as bytes, each a step of 1/127: a quarter of
 /// the space of floats, and the error it adds to a score (about 0.002) is
 /// far below the gap between a match and a miss.
-const STEPS: f32 = 127.0;
+pub(crate) const STEPS: f32 = 127.0;
 
 /// How far the index has got through the files it was shown.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -195,9 +196,23 @@ pub struct Found {
     pub hits: Vec<TextHit>,
 }
 
+/// A photo, and the group it was sorted into.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Shown {
+    /// The full path.
+    pub path: String,
+    /// What it shows.
+    pub group: Group,
+    /// How well: its best caption's score, for putting the clearest first.
+    pub score: f32,
+}
+
 /// The index, open.
 pub struct SmartIndex {
     conn: Mutex<Connection>,
+    /// The last sorting into groups, and the connection's change count when
+    /// it was made: any write since, triggers' included, makes it stale.
+    sorted: Mutex<Option<(u64, Arc<Vec<Shown>>)>>,
 }
 
 impl SmartIndex {
@@ -239,6 +254,7 @@ impl SmartIndex {
         tx.commit().map_err(sql("bringing it up to date"))?;
         Ok(Self {
             conn: Mutex::new(conn),
+            sorted: Mutex::new(None),
         })
     }
 
@@ -288,34 +304,61 @@ impl SmartIndex {
     /// should not be found. Answers how many went. Only for a complete list;
     /// a partial one would throw away what was read from the rest.
     ///
+    /// A file that moved is gone from one path and new at another, with the
+    /// same name, size and time. What was read from it follows it there
+    /// instead, so organising a folder doesn't mean reading it all again.
+    /// When two new files could each be the one that moved, neither is
+    /// taken for it, and both are read.
+    ///
     /// # Errors
     /// [`SmartError::Sqlite`]; nothing is forgotten.
     pub fn forget_others(&self, items: &[Item]) -> Result<usize> {
+        let known = self.known()?;
         let here: HashSet<&str> = items.iter().map(|p| p.path.as_str()).collect();
-        let gone: Vec<String> = self
-            .known()?
-            .into_keys()
-            .filter(|p| !here.contains(p.as_str()))
+        let gone: Vec<(&String, &Seen)> = known
+            .iter()
+            .filter(|(p, _)| !here.contains(p.as_str()))
             .collect();
         if gone.is_empty() {
             return Ok(0);
+        }
+        // `None` marks a name, size and time that more than one new file has.
+        let mut arrived: HashMap<(&str, i64, Option<i64>), Option<&str>> = HashMap::new();
+        for item in items.iter().filter(|i| !known.contains_key(&i.path)) {
+            let size = i64::try_from(item.size).unwrap_or(i64::MAX);
+            arrived
+                .entry((name_of(&item.path), size, item.modified))
+                .and_modify(|to| *to = None)
+                .or_insert(Some(&item.path));
         }
         let mut conn = self.lock();
         let tx = conn
             .transaction()
             .map_err(sql("forgetting deleted files"))?;
+        let mut deleted = 0;
         {
             let mut forget = tx
                 .prepare_cached("DELETE FROM files WHERE path = ?1")
                 .map_err(sql("forgetting deleted files"))?;
-            for path in &gone {
-                forget
-                    .execute([path])
-                    .map_err(sql("forgetting deleted files"))?;
+            let mut follow = tx
+                .prepare_cached("UPDATE files SET path = ?2 WHERE path = ?1")
+                .map_err(sql("following moved files"))?;
+            for (path, &(size, modified, _)) in gone {
+                // `remove`, so two files gone alike can't both claim one.
+                if let Some(Some(to)) = arrived.remove(&(name_of(path), size, modified)) {
+                    follow
+                        .execute([path.as_str(), to])
+                        .map_err(sql("following moved files"))?;
+                } else {
+                    deleted += 1;
+                    forget
+                        .execute([path])
+                        .map_err(sql("forgetting deleted files"))?;
+                }
             }
         }
         tx.commit().map_err(sql("forgetting deleted files"))?;
-        Ok(gone.len())
+        Ok(deleted)
     }
 
     /// Every file read so far, by path.
@@ -477,6 +520,47 @@ impl SmartIndex {
         Ok(hits)
     }
 
+    /// Every photo looked at that falls into a group, screenshots aside, in
+    /// no particular order.
+    ///
+    /// Each photo costs a few dozen dot products, so 10,000 take a moment;
+    /// the answer is kept until the index next changes, so a screen that
+    /// asks again finds it ready.
+    ///
+    /// # Errors
+    /// [`SmartError::Sqlite`].
+    pub fn sorted(&self, sorter: &Sorter) -> Result<Arc<Vec<Shown>>> {
+        let conn = self.lock();
+        let now = conn.total_changes();
+        let mut kept = self.sorted.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some((at, shown)) = kept.as_ref()
+            && *at == now
+        {
+            return Ok(Arc::clone(shown));
+        }
+        let mut every = conn
+            .prepare_cached("SELECT l.vector, f.path FROM looks l JOIN files f ON f.id = l.id")
+            .map_err(sql("sorting photos"))?;
+        let mut rows = every.query([]).map_err(sql("sorting photos"))?;
+        let mut shown = Vec::new();
+        while let Some(row) = rows.next().map_err(sql("sorting photos"))? {
+            let path: String = row.get(1).map_err(sql("sorting photos"))?;
+            if groups::is_screenshot(&path) {
+                continue;
+            }
+            let vector = row
+                .get_ref(0)
+                .and_then(|v| v.as_blob().map_err(Into::into))
+                .map_err(sql("sorting photos"))?;
+            if let Some((group, score)) = sorter.sort(vector) {
+                shown.push(Shown { path, group, score });
+            }
+        }
+        let shown = Arc::new(shown);
+        *kept = Some((now, Arc::clone(&shown)));
+        Ok(shown)
+    }
+
     /// Whether any photo has been looked at, so search has something to
     /// compare against.
     ///
@@ -583,6 +667,11 @@ fn keep(
 
 /// A file as it was when read: size, time changed, passes done.
 type Seen = (i64, Option<i64>, i64);
+
+/// The last part of a path.
+fn name_of(path: &str) -> &str {
+    path.rsplit('/').next().unwrap_or(path)
+}
 
 fn same(item: &Item, size: i64, modified: Option<i64>) -> bool {
     i64::try_from(item.size).is_ok_and(|s| s == size) && item.modified == modified
