@@ -195,6 +195,33 @@ watch(() => w.win.value.sort, () => {
   if (finding.value && total.value > entries.value.length) void reload();
 });
 
+// ── photos that look like the search: the row above its results ─────────
+/** The best photo matches for the search, best first; empty when finding
+ *  photos by what they show is off. */
+const looks = ref<Entry[]>([]);
+let looksAsked = 0;
+let looksTimer: ReturnType<typeof setTimeout> | undefined;
+/** Letters below this say too little to find a photo by; the engine agrees. */
+const LOOKS_LEAST = 3;
+// Asked for apart from the names, and later: each ask runs the photo model,
+// and "dog on a b" on the way to "dog on a beach" would only flicker.
+watch(
+  () => [finding.value?.query.trim() ?? "", !!index.value?.looks, w.hidden.value] as const,
+  ([query, on, hidden]) => {
+    const mine = ++looksAsked;
+    clearTimeout(looksTimer);
+    if (!on || query.length < LOOKS_LEAST) return void (looks.value = []);
+    looksTimer = setTimeout(async () => {
+      const got = await finder.looks(query, hidden).catch(() => [] as Entry[]);
+      if (mine === looksAsked) looks.value = got;
+    }, 300);
+  },
+  { immediate: true },
+);
+function openLook(at: number) {
+  viewing.value = { items: looks.value, at };
+}
+
 const reading = computed(() => !!index.value?.building);
 const countLine = computed(() => {
   if (!finding.value?.query.trim() || !entries.value.length) return "";
@@ -207,12 +234,15 @@ const findLine = computed(() => {
   if (waiting) return read ? `Getting ready to search: ${read.toLocaleString()} names read so far.` : "Getting ready to search…";
   const words = !!index.value?.words;
   if (!finding.value?.query.trim()) {
+    if (index.value?.looks) return "Find any file on this phone by a word in its name or inside it, or a photo by what it shows, like “dog on a beach”.";
     return words
       ? "Find any file on this phone by a word in its name, or a word inside a photo or document."
       : "Find any file or folder on this phone by a word in its name. Switch on smart search in Settings to look inside photos and documents too.";
   }
   const more = reading.value ? " Still reading this phone's names, so more may turn up." : "";
   const typed = finding.value.query.trim();
+  // The photos above show, so "nothing on this phone" would be wrong.
+  if (looks.value.length) return `No names or words inside files match “${typed}”.${more}`;
   if (words) return `Nothing on this phone has a word starting with “${typed}”, in its name or inside it.${more}`;
   return `No names on this phone have a word starting with “${typed}”.${more}`;
 });
@@ -244,6 +274,7 @@ onUnmounted(() => {
   unlistenIndex?.();
   clearTimeout(slowTimer);
   clearTimeout(typing);
+  clearTimeout(looksTimer);
 });
 
 const SORTS: { id: Sort; label: string }[] = [
@@ -593,6 +624,15 @@ const progress = (e: Entry) => (fetching.value?.path === e.path ? fetching.value
       </div>
     </div>
 
+    <section v-if="finding && looks.length" class="looks" :aria-label="`Photos that look like ${finding.query.trim()}`">
+      <p class="looks-title">Photos that look like “{{ finding.query.trim() }}”</p>
+      <div class="looks-row">
+        <button v-for="(e, i) in looks" :key="e.path" class="look" :aria-label="e.name" @click="openLook(i)">
+          <PThumb :name="e.name" :path="e.path" fill />
+        </button>
+      </div>
+    </section>
+
     <div
       ref="box"
       class="body"
@@ -760,6 +800,13 @@ h1 { margin: 0; font-size: 32px; line-height: 1.08; font-weight: 800; letter-spa
 .iconbtn:active, .txtbtn:active, .smallbtn:active { transform: var(--p-press); box-shadow: none; }
 .find { height: 44px; padding: 0 12px; font: inherit; font-size: 17px; color: var(--text); background: var(--panel); border: var(--p-bw) solid var(--edge); border-radius: var(--p-r); }
 .where { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
+/* The best photo matches, above the list and outside its scrolling, so the
+   list's row maths is untouched. Sideways, best first. */
+.looks { flex: none; padding: 0 0 12px; }
+.looks-title { margin: 0 20px 8px; font-size: 13px; font-weight: 700; color: var(--text-quiet); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.looks-row { display: flex; gap: 8px; padding: 0 20px; overflow-x: auto; scroll-snap-type: x proximity; scroll-padding: 0 20px; scrollbar-width: none; }
+.looks-row::-webkit-scrollbar { display: none; }
+.look { flex: none; width: 92px; height: 92px; padding: 0; overflow: hidden; scroll-snap-align: start; background: var(--panel); border: var(--p-bw) solid var(--edge); border-radius: var(--p-r-sm); }
 /* Why a file matched: the words around it, the matched ones in the text colour. */
 .text .where.words b { font-size: inherit; font-weight: 800; color: var(--text); }
 .search { flex: none; margin: 0 20px 10px; height: 44px; padding: 0 12px; font: inherit; font-size: 16px; color: var(--text); background: var(--panel); border: var(--p-bw) solid var(--edge); border-radius: var(--p-r); }

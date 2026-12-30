@@ -95,6 +95,10 @@ const MB = 1024 ** 2;
  *  or removable (off, with files left). Unset: on, part read, idle. */
 const smartScene = params.get("smart");
 const TEXT_READER = 12_212_656;
+/** Finding photos by what they show, by `?looks=`: on, fetch (downloading
+ *  the photo model) or kept (off, the model still here). Unset: off. */
+const looksScene = params.get("looks");
+const PHOTO_MODEL = 155_107_508;
 let smartNow: T.SmartState = {
   on: !["off", "removable"].includes(smartScene ?? ""),
   wifiOnly: true,
@@ -106,8 +110,30 @@ let smartNow: T.SmartState = {
   done: smartScene === "done" ? 4120 : 1236,
   total: 4120,
   problem: smartScene === "wifi" ? "Waiting for Wi-Fi to download the text reader" : null,
-  bytes: smartScene === "removable" ? TEXT_READER + 2_900_000 : 0,
+  bytes: smartScene === "removable" ? TEXT_READER + 2_900_000 + (looksScene === "kept" ? PHOTO_MODEL : 0) : 0,
+  looks: looksScene === "on" || looksScene === "fetch",
+  looksGot: looksScene === "fetch" ? 61_000_000 : looksScene === "on" || looksScene === "kept" ? PHOTO_MODEL : 0,
+  looksNeed: PHOTO_MODEL,
+  fetchingLooks: looksScene === "fetch",
 };
+if (looksScene === "fetch") smartNow.doing = "fetching";
+/** What the photo model sees in a few photos on the fake phone, as the words
+ *  that would find them. */
+const LOOKS: Record<string, string[]> = {
+  [`/storage/emulated/0/DCIM/Camera/IMG_20261102_0910.jpg`]: ["dog", "beach", "sea", "sand"],
+  [`/storage/emulated/0/DCIM/Camera/IMG_20261031_1201.jpg`]: ["dog", "beach", "sunset"],
+  [`/storage/emulated/0/DCIM/Camera/IMG_20261102_0912.jpg`]: ["dog", "park", "grass"],
+};
+function findLooks(query: string): T.Entry[] {
+  const words = query.toLowerCase().split(/[^\p{L}]+/u).filter((w) => w.length > 2 && !["the", "and", "with"].includes(w));
+  if (!smartNow.on || !smartNow.looks || query.trim().length < 3 || !words.length) return [];
+  const all = Object.values(TREE).flat();
+  return Object.entries(LOOKS)
+    .map(([path, sees]) => ({ path, score: words.filter((w) => sees.includes(w)).length }))
+    .filter((m) => m.score > 0)
+    .sort((a, b) => b.score - a.score)
+    .flatMap((m) => all.filter((e) => e.path === m.path));
+}
 const PHONE = "/storage/emulated/0";
 const WA = `${PHONE}/Android/media/com.whatsapp/WhatsApp/Media`;
 const ago = (days: number) => Date.now() - days * 86_400_000;
@@ -165,6 +191,7 @@ TREE["/storage/1A2B-3C4D"] = [at("/storage/1A2B-3C4D", "Movies", 0, 30, true)];
 TREE[`${SD}/Download`] = [
   at(`${SD}/Download`, "Invoice-March-2026.pdf", 182_000, 34), at(`${SD}/Download`, "invoice_april_2026.pdf", 176_000, 4),
   at(`${SD}/Download`, "boarding-pass.pdf", 96_000, 12), at(`${SD}/Download`, "Lease agreement.docx", 412_000, 60),
+  at(`${SD}/Download`, "Dog walking rota.pdf", 64_000, 6),
 ];
 TREE[`${SD}/Documents`] = [
   at(`${SD}/Documents`, "Invoices", 0, 4, true), at(`${SD}/Documents`, "MyInvoiceTemplate.xlsx", 58_000, 120), at(`${SD}/Documents`, "Tax 2025.pdf", 1_200_000, 70),
@@ -314,9 +341,10 @@ function answer(cmd: string, a: Record<string, unknown>): unknown {
       return slow ? new Promise((done) => setTimeout(() => done(listing), slow)) : listing;
     }
     case "volumes": return VOLUMES;
-    case "index_state": case "index_refresh": return { files: indexReading ? 0 : 248_113, building: indexReading, read: indexReading ? 42_000 : 0, words: smartNow.on } satisfies T.IndexState;
+    case "index_state": case "index_refresh": return { files: indexReading ? 0 : 248_113, building: indexReading, read: indexReading ? 42_000 : 0, words: smartNow.on, looks: smartNow.on && smartNow.looks } satisfies T.IndexState;
     case "map_folder": return mapOf(String(a.path));
     case "find_names": return findNames(indexReading ? "" : String(a.query));
+    case "find_looks": return findLooks(String(a.query));
     case "plugin:photos|files_access": return filesAccess;
     case "plugin:photos|ask_files": filesAccess = "full"; return filesAccess;
     case "plugin:photos|categories":
@@ -350,7 +378,11 @@ function answer(cmd: string, a: Record<string, unknown>): unknown {
     case "smart_wifi_only": smartNow = { ...smartNow, wifiOnly: Boolean(a.on) }; return smartNow;
     case "smart_build": smartNow = { ...smartNow, paused: false, doing: "reading", kept: true, problem: null }; return smartNow;
     case "smart_pause": smartNow = { ...smartNow, paused: true, doing: "idle", kept: false }; return smartNow;
-    case "smart_remove": smartNow = { ...smartNow, got: 0, done: 0, bytes: 0 }; return smartNow;
+    case "smart_remove": smartNow = { ...smartNow, got: 0, done: 0, bytes: 0, looksGot: 0 }; return smartNow;
+    case "smart_looks":
+      smartNow = { ...smartNow, looks: Boolean(a.on), doing: a.on && smartNow.looksGot < PHOTO_MODEL ? "fetching" : smartNow.doing, fetchingLooks: Boolean(a.on) && smartNow.looksGot < PHOTO_MODEL };
+      return smartNow;
+    case "smart_remove_looks": smartNow = { ...smartNow, looksGot: 0 }; return smartNow;
     case "transfer_queue": return { running: null, waiting: [] } satisfies T.QueueView;
     // `?stranded`: a copy the phone closed Tungstate on, part-way.
     case "interrupted":

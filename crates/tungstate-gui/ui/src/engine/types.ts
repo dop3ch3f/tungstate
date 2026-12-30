@@ -346,6 +346,8 @@ export interface IndexState {
   read: number;
   /** Smart search is on, so a search also looks inside photos and documents. */
   words: boolean;
+  /** Finding photos by what they show is on, so a search also asks for them. */
+  looks: boolean;
 }
 
 /** Smart search, as Settings shows it. */
@@ -367,6 +369,13 @@ export interface SmartState {
   problem: string | null;
   /** What its files take on the phone. */
   bytes: number;
+  /** Finding photos by what they show is switched on. */
+  looks: boolean;
+  /** Photo model bytes in hand, and needed in all. */
+  looksGot: number;
+  looksNeed: number;
+  /** The download under way is the photo model's, not the text reader's. */
+  fetchingLooks: boolean;
 }
 
 /** What a file is, for the storage map's colours. */

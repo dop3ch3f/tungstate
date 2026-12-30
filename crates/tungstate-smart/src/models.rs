@@ -48,6 +48,33 @@ pub const TEXT_READER: Model = Model {
 /// Everything reading text needs.
 pub const TEXT: [Model; 2] = [TEXT_FINDER, TEXT_READER];
 
+/// Turns a photo into what it shows. CLIP ViT-B/32, quantized, from
+/// Xenova/clip-vit-base-patch32 (MIT).
+pub const PHOTO_LOOKS: Model = Model {
+    name: "clip-vision.onnx",
+    bytes: 89_117_001,
+    blake3: "8907414b46eab30c4e974c755bc8c33905c9b9a8f6d9db79c64f9834e09d0be0",
+};
+
+/// Turns words into what they describe, comparable with [`PHOTO_LOOKS`].
+pub const WORD_LOOKS: Model = Model {
+    name: "clip-text.onnx",
+    bytes: 64_504_507,
+    blake3: "13aca4109716d90d441cfb24de611a3308dd98f596bcc62fef9ad71be48160b5",
+};
+
+/// Splits words into the pieces [`WORD_LOOKS`] takes. The upstream file with
+/// `"ignore_merges": false` added, which `rten-text` needs to load it.
+pub const WORD_PIECES: Model = Model {
+    name: "clip-tokenizer.json",
+    bytes: 1_486_000,
+    blake3: "2346e0ce163323603a48cea203dc81fe38f0730243fa1630bb10d5ba9c6724f3",
+};
+
+/// Everything finding photos by what they show needs: its own download, as
+/// it is switched on apart from reading text.
+pub const LOOKS: [Model; 3] = [PHOTO_LOOKS, WORD_LOOKS, WORD_PIECES];
+
 /// Bytes in all of `set`.
 #[must_use]
 pub fn total(set: &[Model]) -> u64 {

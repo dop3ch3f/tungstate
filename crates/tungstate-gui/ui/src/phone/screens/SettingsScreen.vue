@@ -16,7 +16,7 @@ import { MONTHS, monthsLabel } from "../lib/oldfiles";
 import { useUnlock } from "../state/useUnlock";
 import { useWindows } from "../state/useWindows";
 import { useSmart } from "../state/useSmart";
-import { ACTION_LABEL, smartLine, type SmartAction } from "../lib/smart";
+import { ACTION_LABEL, downloadsLine, smartLine, type SmartAction } from "../lib/smart";
 import { useTheme } from "../../state/useTheme";
 import { LOOKS, TONES } from "../../lib/theme";
 import { bytes } from "../../lib/format";
@@ -67,6 +67,11 @@ const removing = ref(false);
 async function removeSmart() {
   await smart.remove();
   removing.value = false;
+}
+const removingLooks = ref(false);
+async function removeLooks() {
+  await smart.removeLooks();
+  removingLooks.value = false;
 }
 
 const PAGES = {
@@ -159,12 +164,17 @@ async function visit(url: string) {
             <p v-if="line.says" class="says">{{ line.says }}</p>
             <PButton v-for="(a, i) in line.actions" :key="a" :quiet="i > 0 || a === 'pause'" :busy="smart.busy.value" @press="press(a)">{{ ACTION_LABEL[a] }}</PButton>
           </div>
+          <button class="switchrow ruled" role="switch" :aria-checked="smartNow.looks" @click="smart.looks(!smartNow.looks)">
+            <span class="text"><b>Find photos by what they show</b><span class="sub">Search “dog on a beach” to find that photo. {{ smartNow.looksGot < smartNow.looksNeed ? `Needs a ${bytes(smartNow.looksNeed)} download.` : "Done on this phone; nothing leaves it." }}</span></span>
+            <span class="switch" :class="{ on: smartNow.looks }" aria-hidden="true"><i></i></span>
+          </button>
           <button class="switchrow ruled" role="switch" :aria-checked="smartNow.wifiOnly" @click="smart.wifiOnly(!smartNow.wifiOnly)">
-            <span class="text"><b>Download on Wi-Fi only</b><span class="sub">The text reader is a one-time {{ bytes(smartNow.need) }} download</span></span>
+            <span class="text"><b>Download on Wi-Fi only</b><span class="sub">{{ downloadsLine(smartNow) }}</span></span>
             <span class="switch" :class="{ on: smartNow.wifiOnly }" aria-hidden="true"><i></i></span>
           </button>
+          <PRow v-if="!smartNow.looks && smartNow.looksGot > 0" class="ruled" title="Remove the photo model" sub="And what it saw in your photos" :end="bytes(smartNow.looksGot)" chevron @press="removingLooks = true" />
         </template>
-        <PRow v-else-if="smartNow.bytes > 0" title="Remove its files" sub="The text reader and what it read" :end="bytes(smartNow.bytes)" chevron @press="removing = true" />
+        <PRow v-else-if="smartNow.bytes > 0" title="Remove its files" :sub="smartNow.looksGot > 0 ? 'The text reader, the photo model and what they found' : 'The text reader and what it read'" :end="bytes(smartNow.bytes)" chevron @press="removing = true" />
       </div>
     </template>
 
@@ -176,6 +186,16 @@ async function visit(url: string) {
     >
       <PButton tint="var(--bad)" :busy="smart.busy.value" @press="removeSmart">Remove</PButton>
       <PButton quiet @press="removing = false">Keep them</PButton>
+    </PSheet>
+
+    <PSheet
+      v-if="removingLooks"
+      title="Remove the photo model?"
+      says="Search still finds the words in your photos. Turning it back on downloads the model again and looks at every photo again."
+      @close="removingLooks = false"
+    >
+      <PButton tint="var(--bad)" :busy="smart.busy.value" @press="removeLooks">Remove</PButton>
+      <PButton quiet @press="removingLooks = false">Keep it</PButton>
     </PSheet>
 
     <template v-if="unlock.sold.value">

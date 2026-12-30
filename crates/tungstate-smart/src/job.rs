@@ -4,7 +4,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use image::RgbImage;
 
-use crate::store::{Pass, Progress, SmartIndex};
+use crate::looks::Looker;
+use crate::store::{Due, Pass, Progress, SmartIndex};
 use crate::{Item, Reader, Result};
 
 /// Why a file could not be read.
@@ -18,6 +19,18 @@ pub enum Missed {
     Later(String),
 }
 
+/// What one pass found in a file.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Reading {
+    /// Its words.
+    Text(String),
+    /// What it shows, as a unit vector.
+    Looks(Vec<f32>),
+    /// This pass can't read it, though the file opened (a photo whose text
+    /// the reader chokes on): recorded, and not tried again until it changes.
+    Failed(Pass, String),
+}
+
 /// Where the pictures come from: a phone asks Android for a ready-shrunk
 /// copy, a desktop opens the file.
 pub trait Source {
@@ -28,15 +41,36 @@ pub trait Source {
     fn open(&self, picture: &Item) -> std::result::Result<RgbImage, Missed>;
 }
 
-/// Reads a picture's words: opened by `source`, then read by `reader`. A
-/// picture that opens yet can't be read is unreadable for good.
-pub fn picture_words<'a>(
+/// Reads a picture for each pass it needs: opened once by `source`, then
+/// its words read by `reader` and what it shows by `looker`. Without a
+/// `looker` the looks pass is left undone, for a run that has one.
+pub fn picture_readings<'a>(
     source: &'a impl Source,
-    reader: &'a mut impl Reader,
-) -> impl FnMut(&Item) -> std::result::Result<String, Missed> + 'a {
-    move |item| {
-        let image = source.open(item)?;
-        reader.read(&image).map_err(Missed::ForGood)
+    reader: &'a mut dyn Reader,
+    mut looker: Option<&'a mut dyn Looker>,
+) -> impl FnMut(&Due) -> std::result::Result<Vec<Reading>, Missed> + 'a {
+    move |due| {
+        let image = source.open(&due.item)?;
+        let mut found = Vec::with_capacity(due.passes.len());
+        for &pass in &due.passes {
+            match pass {
+                Pass::Text => found.push(
+                    reader
+                        .read(&image)
+                        .map_or_else(|why| Reading::Failed(pass, why), Reading::Text),
+                ),
+                Pass::Looks => {
+                    if let Some(looker) = looker.as_deref_mut() {
+                        found.push(
+                            looker
+                                .look(&image)
+                                .map_or_else(|why| Reading::Failed(pass, why), Reading::Looks),
+                        );
+                    }
+                }
+            }
+        }
+        Ok(found)
     }
 }
 
@@ -58,32 +92,46 @@ pub struct Tick<'a> {
     pub path: &'a str,
 }
 
-/// Read each of `due` with `read`, keeping what it finds in `index` as it
-/// goes. `start` is how far earlier runs (or files of another kind) got, so
-/// ticks count the whole set; the answer says how far this run left it.
-/// `stop` is checked before each file, so stopping waits for at most one.
+/// Read each of `due` with `read`, keeping what each pass finds in `index`
+/// as it goes. `start` is how far earlier runs (or files of another kind)
+/// got, so ticks count the whole set; the answer says how far this run left
+/// it. `stop` is checked before each file, so stopping waits for at most one.
 ///
 /// # Errors
 /// Only when the index itself fails; a file that cannot be read is recorded
 /// or skipped and the run goes on.
 pub fn run(
     index: &SmartIndex,
-    due: &[Item],
+    due: &[Due],
     start: Progress,
-    mut read: impl FnMut(&Item) -> std::result::Result<String, Missed>,
+    mut read: impl FnMut(&Due) -> std::result::Result<Vec<Reading>, Missed>,
     stop: &AtomicBool,
     mut tick: impl FnMut(Tick<'_>),
 ) -> Result<(Ended, Progress)> {
     let mut progress = start;
-    for item in due {
+    for due in due {
         if stop.load(Ordering::Acquire) {
             return Ok((Ended::Stopped, progress));
         }
-        match read(item) {
-            Ok(text) => index.record(item, Pass::Text, &text)?,
+        let item = &due.item;
+        match read(due) {
+            Ok(readings) => {
+                for reading in readings {
+                    match reading {
+                        Reading::Text(text) => index.record(item, &text)?,
+                        Reading::Looks(vector) => index.record_looks(item, &vector)?,
+                        Reading::Failed(pass, why) => {
+                            tracing::debug!(path = item.path, ?pass, why, "could not be read");
+                            index.unreadable(item, pass)?;
+                        }
+                    }
+                }
+            }
             Err(Missed::ForGood(why)) => {
                 tracing::debug!(path = item.path, why, "could not be read");
-                index.unreadable(item, Pass::Text)?;
+                for &pass in &due.passes {
+                    index.unreadable(item, pass)?;
+                }
             }
             // Not counted: it is still due, and the next run will try it.
             Err(Missed::Later(_)) => continue,

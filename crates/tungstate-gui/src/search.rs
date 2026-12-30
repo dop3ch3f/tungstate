@@ -57,18 +57,19 @@ impl Search {
         }
     }
 
-    fn state(&self, words: bool) -> IndexState {
+    fn state(&self, words: bool, looks: bool) -> IndexState {
         IndexState {
             files: self.index.as_ref().and_then(|i| i.len().ok()).unwrap_or(0),
             building: self.building.load(Ordering::Acquire),
             read: self.read.load(Ordering::Relaxed),
             words,
+            looks,
         }
     }
 }
 
 fn state_of(app: &App) -> IndexState {
-    app.search.state(smart::is_on(app))
+    app.search.state(smart::is_on(app), smart::looks_on(app))
 }
 
 /// How the index stands, for the search window's waiting line.
@@ -80,6 +81,9 @@ pub(crate) struct IndexState {
     /// Smart search is on, so a search also looks inside photos and
     /// documents.
     words: bool,
+    /// Finding photos by what they show is on, so a search also asks
+    /// `find_looks`.
+    looks: bool,
 }
 
 /// One match, shaped as a file window's entry.
@@ -275,6 +279,38 @@ pub(crate) fn find_names(
             .map(|(hit, snippet)| Match::new(hit, snippet))
             .collect(),
     })
+}
+
+/// Photos shown in the row above a search's results: a row's worth of
+/// scrolling, past which the matches are mostly weak.
+const LOOKS_MOST: usize = 24;
+
+/// Photos that show what `query` describes, best first, for the row above
+/// the results. Empty while finding photos by what they show is off or has
+/// nothing to compare yet. Its own command, so the name list never waits on
+/// the photo model.
+#[tauri::command(async)]
+pub(crate) fn find_looks(
+    query: String,
+    hidden: bool,
+    state: State<'_, App>,
+) -> Result<Vec<Match>, String> {
+    let index = state
+        .search
+        .index
+        .as_ref()
+        .ok_or("Search isn't available: there was no room for its index.")?;
+    let Some(hits) = state.smart.find_looks(&state, &query, LOOKS_MOST) else {
+        return Ok(Vec::new());
+    };
+    let paths: Vec<&str> = hits.iter().map(|hit| hit.path.as_str()).collect();
+    // As with words: a photo deleted or hidden since stays out.
+    Ok(index
+        .at_paths(&paths, hidden)
+        .map_err(|e| e.to_string())?
+        .into_iter()
+        .map(|hit| Match::new(hit, None))
+        .collect())
 }
 
 /// The storage map shows this many folders one by one; past it, a tile would

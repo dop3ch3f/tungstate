@@ -233,6 +233,9 @@ export const search = {
   /** Names with every typed word starting a word in them, folders first,
    *  at most a thousand, picked in `order`. */
   find: (query: string, hidden: boolean, order: T.Order) => invoke<T.Matches>("find_names", { query, hidden, order }),
+  /** Photos that show what the words describe, best first; empty unless
+   *  finding photos by what they show is on. */
+  looks: (query: string, hidden: boolean) => invoke<T.Entry[]>("find_looks", { query, hidden }),
   /** What a folder's space is made of, from the same index. */
   map: (path: string) => invoke<T.FolderMap>("map_folder", { path }),
 };
@@ -250,6 +253,11 @@ export const smart = {
   pause: () => invoke<T.SmartState>("smart_pause"),
   /** Removes the models and what was read; only while it is off. */
   remove: () => invoke<T.SmartState>("smart_remove"),
+  /** Finding photos by what they show: on fetches the photo model and
+   *  looks at every photo; off stops that. */
+  looks: (on: boolean) => invoke<T.SmartState>("smart_looks", { on }),
+  /** Removes the photo model and what it saw; only while that is off. */
+  removeLooks: () => invoke<T.SmartState>("smart_remove_looks"),
 };
 
 /** What the add-connection form asks of the network. */

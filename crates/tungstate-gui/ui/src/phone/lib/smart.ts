@@ -30,6 +30,9 @@ const REST = "Build index now reads the rest, and keeps going with the screen of
 
 /** The status block under the switch, while smart search is on. */
 export function smartLine(s: SmartState): SmartLine {
+  if (s.doing === "fetching" && s.fetchingLooks) {
+    return { title: "Downloading the photo model", says: `${bytes(s.looksGot)} of ${bytes(s.looksNeed)}`, part: share(s.looksGot, s.looksNeed), actions: ["pause"] };
+  }
   if (s.doing === "fetching") {
     return { title: "Downloading the text reader", says: `${bytes(s.got)} of ${bytes(s.need)}`, part: share(s.got, s.need), actions: ["pause"] };
   }
@@ -54,6 +57,13 @@ export function smartLine(s: SmartState): SmartLine {
   if (s.done >= s.total) return { title: `All ${count(s.total)} photos and documents read`, says: "New ones are read while Tungstate is open.", part: null, actions: [] };
   if (s.paused) return { title: `Paused at ${count(s.done)} of ${count(s.total)}`, says: REST, part: share(s.done, s.total), actions: ["build"] };
   return { title: `${count(s.done)} of ${count(s.total)} read`, says: REST, part: share(s.done, s.total), actions: ["build"] };
+}
+
+/** What the Wi-Fi switch's line says the downloads are. */
+export function downloadsLine(s: SmartState): string {
+  return s.looks
+    ? `The text reader (${bytes(s.need)}) and photo model (${bytes(s.looksNeed)}) each download once`
+    : `The text reader is a one-time ${bytes(s.need)} download`;
 }
 
 /** One run of a snippet's words, matched or not. */

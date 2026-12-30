@@ -45,5 +45,7 @@ export function useSmart() {
     build: () => act(smart.build),
     pause: () => act(smart.pause),
     remove: () => act(smart.remove),
+    looks: (on: boolean) => act(() => smart.looks(on)),
+    removeLooks: () => act(smart.removeLooks),
   };
 }

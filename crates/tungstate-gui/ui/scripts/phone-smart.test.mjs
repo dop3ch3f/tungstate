@@ -3,10 +3,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-const { smartLine, snippetParts } = await import("../src/phone/lib/smart.ts");
+const { downloadsLine, smartLine, snippetParts } = await import("../src/phone/lib/smart.ts");
 
 const MB = 1024 * 1024;
-const base = { on: true, wifiOnly: true, paused: false, doing: "idle", kept: false, got: 12 * MB, need: 12 * MB, done: 0, total: 0, problem: null, bytes: 0 };
+const base = { on: true, wifiOnly: true, paused: false, doing: "idle", kept: false, got: 12 * MB, need: 12 * MB, done: 0, total: 0, problem: null, bytes: 0, looks: false, looksGot: 0, looksNeed: 148 * MB, fetchingLooks: false };
 const state = (over) => ({ ...base, ...over });
 
 test("reading says how far and offers pause, naming the screen-off run", () => {
@@ -25,6 +25,19 @@ test("fetching shows the download as a share of the whole", () => {
   assert.equal(line.says, "3.0 MB of 12 MB");
   assert.equal(line.part, 0.25);
   assert.deepEqual(line.actions, ["pause"]);
+});
+
+test("the photo model's download is named and counted on its own", () => {
+  const line = smartLine(state({ doing: "fetching", looks: true, fetchingLooks: true, looksGot: 37 * MB }));
+  assert.equal(line.title, "Downloading the photo model");
+  assert.equal(line.says, "37 MB of 148 MB");
+  assert.equal(line.part, 0.25);
+  assert.deepEqual(line.actions, ["pause"]);
+});
+
+test("the Wi-Fi line names each download it covers", () => {
+  assert.equal(downloadsLine(state({})), "The text reader is a one-time 12 MB download");
+  assert.equal(downloadsLine(state({ looks: true })), "The text reader (12 MB) and photo model (148 MB) each download once");
 });
 
 test("a problem is said as it is and can be tried again", () => {

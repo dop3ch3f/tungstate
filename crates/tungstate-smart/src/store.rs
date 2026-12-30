@@ -18,7 +18,7 @@ use rusqlite::{Connection, OptionalExtension, params};
 use crate::{Item, Result, SmartError};
 
 /// The newest table layout. Older files are brought up to it, step by step.
-const SCHEMA: i64 = 2;
+const SCHEMA: i64 = 3;
 
 /// Version 1: one row per picture.
 const V1: &str = "
@@ -71,6 +71,34 @@ const V2: &str = "
     END;
 ";
 
+/// Version 3: what each photo shows, as a vector ([`crate::looks`]).
+///
+/// A table of its own rather than a column: search reads every vector, and
+/// here it reads only them, not past each file's text. A vector belongs to
+/// one version of its file, so it goes when the file changes or goes.
+///
+/// The text search's update trigger now skips writes that leave the text as
+/// it was, as recording a photo's vector does.
+const V3: &str = "
+    CREATE TABLE looks (
+        id     INTEGER PRIMARY KEY,
+        vector BLOB    NOT NULL
+    );
+    CREATE TRIGGER files_looks_ad AFTER DELETE ON files BEGIN
+        DELETE FROM looks WHERE id = old.id;
+    END;
+    CREATE TRIGGER files_looks_au AFTER UPDATE OF size, modified ON files
+    WHEN old.size IS NOT new.size OR old.modified IS NOT new.modified BEGIN
+        DELETE FROM looks WHERE id = old.id;
+    END;
+    DROP TRIGGER files_au;
+    CREATE TRIGGER files_au AFTER UPDATE OF text ON files
+    WHEN old.text IS NOT new.text BEGIN
+        INSERT INTO files_fts (files_fts, rowid, text) VALUES ('delete', old.id, old.text);
+        INSERT INTO files_fts (rowid, text) VALUES (new.id, new.text);
+    END;
+";
+
 /// Around each matched word in a [`TextHit`]'s snippet. Control characters,
 /// so no text read from a file can be mistaken for them, and the window can
 /// show the words in bold without treating any of them as markup.
@@ -80,22 +108,54 @@ fn sql(context: &'static str) -> impl FnOnce(rusqlite::Error) -> SmartError {
     move |source| SmartError::Sqlite { context, source }
 }
 
-/// One kind of reading done to a file, as a bit in `files.passes`, so a
-/// later kind (what a photo shows, F3d) is one more bit rather than a
-/// rebuild of what is already read.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// One kind of reading done to a file, as a bit in `files.passes`, so a new
+/// kind is one more bit rather than a rebuild of what is already read.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Pass {
     /// The words in it.
     Text,
+    /// What a photo shows.
+    Looks,
 }
 
 impl Pass {
     fn bit(self) -> i64 {
         match self {
             Self::Text => 1,
+            Self::Looks => 2,
         }
     }
 }
+
+/// A file with the passes it still needs.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Due {
+    /// The file.
+    pub item: Item,
+    /// The passes asked for that have not read it yet, in the order asked.
+    pub passes: Vec<Pass>,
+}
+
+/// A photo whose looks match a search.
+#[derive(Debug, Clone, PartialEq)]
+pub struct LookHit {
+    /// The full path.
+    pub path: String,
+    /// How much more it looks like the search than like a photo of anything:
+    /// [`LOOKS_FLOOR`] and up, rarely past 0.1.
+    pub score: f32,
+}
+
+/// The least a photo must stand out for a search, against
+/// [`crate::WordLooks::search`]'s vector, to be shown. On real photos, ones
+/// that show the search scored 0.02 ("beach") to 0.1 ("dog on a beach"), and
+/// every photo that didn't scored below 0.01 (docs/slices/f3d-tour.md).
+pub const LOOKS_FLOOR: f32 = 0.015;
+
+/// A vector's numbers are kept as bytes, each a step of 1/127: a quarter of
+/// the space of floats, and the error it adds to a score (about 0.002) is
+/// far below the gap between a match and a miss.
+const STEPS: f32 = 127.0;
 
 /// How far the index has got through the files it was shown.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -168,7 +228,7 @@ impl SmartIndex {
             .map_err(sql("reading its version"))?;
         // Each step and its version number land together, or neither does.
         let tx = conn.transaction().map_err(sql("bringing it up to date"))?;
-        for (step, layout) in [(1, V1), (2, V2)] {
+        for (step, layout) in [(1, V1), (2, V2), (3, V3)] {
             if version < step {
                 tx.execute_batch(layout)
                     .map_err(sql("bringing it up to date"))?;
@@ -187,24 +247,35 @@ impl SmartIndex {
         self.conn.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    /// Of `items`, the ones `pass` has not read yet, in the order given; and
-    /// how far it has got with them. Changes nothing.
+    /// Of `items`, the ones some of `passes` have not read yet, in the order
+    /// given, each with the passes it needs; and how far they have got, a
+    /// file counting as done once every pass has read it. Changes nothing.
     ///
     /// One read of the whole table into a map rather than a query per file:
     /// a phone has tens of thousands, and this runs on every start.
     ///
     /// # Errors
     /// [`SmartError::Sqlite`].
-    pub fn due(&self, items: &[Item], pass: Pass) -> Result<(Vec<Item>, Progress)> {
+    pub fn due(&self, items: &[Item], passes: &[Pass]) -> Result<(Vec<Due>, Progress)> {
         let known = self.known()?;
-        let due: Vec<Item> = items
+        let due: Vec<Due> = items
             .iter()
-            .filter(|p| {
-                known.get(&p.path).is_none_or(|&(size, modified, passes)| {
-                    !same(p, size, modified) || passes & pass.bit() == 0
+            .filter_map(|item| {
+                // A changed file is a new one: every pass reads it again.
+                let done = known
+                    .get(&item.path)
+                    .filter(|&&(size, modified, _)| same(item, size, modified))
+                    .map_or(0, |&(_, _, done)| done);
+                let passes: Vec<Pass> = passes
+                    .iter()
+                    .copied()
+                    .filter(|pass| done & pass.bit() == 0)
+                    .collect();
+                (!passes.is_empty()).then(|| Due {
+                    item: item.clone(),
+                    passes,
                 })
             })
-            .cloned()
             .collect();
         let progress = Progress {
             done: items.len() - due.len(),
@@ -262,12 +333,37 @@ impl SmartIndex {
             .map_err(sql("reading what was read"))
     }
 
-    /// `pass` has read `item` and found `text`.
+    /// The text pass has read `item` and found `text`.
     ///
     /// # Errors
     /// [`SmartError::Sqlite`].
-    pub fn record(&self, item: &Item, pass: Pass, text: &str) -> Result<()> {
-        self.keep(item, pass, Some(text))
+    pub fn record(&self, item: &Item, text: &str) -> Result<()> {
+        // The search's markers must stay unambiguous.
+        let text = text.replace([MARK.0, MARK.1], " ");
+        keep(&self.lock(), item, Pass::Text, Some(&text), false).map(drop)
+    }
+
+    /// The looks pass has read `item` and found `vector`, of unit length.
+    ///
+    /// # Errors
+    /// [`SmartError::Sqlite`].
+    pub fn record_looks(&self, item: &Item, vector: &[f32]) -> Result<()> {
+        #[allow(clippy::cast_possible_truncation)]
+        let bytes: Vec<u8> = vector
+            .iter()
+            .map(|x| ((x * STEPS).round().clamp(-STEPS, STEPS) as i8).cast_unsigned())
+            .collect();
+        let mut conn = self.lock();
+        // Both or neither, so a photo is never marked as looked at without
+        // its vector.
+        let tx = conn.transaction().map_err(sql("saving what was read"))?;
+        let id = keep(&tx, item, Pass::Looks, None, false)?;
+        tx.execute(
+            "INSERT OR REPLACE INTO looks (id, vector) VALUES (?1, ?2)",
+            params![id, bytes],
+        )
+        .map_err(sql("saving what was read"))?;
+        tx.commit().map_err(sql("saving what was read"))
     }
 
     /// `pass` could not read `item`, and will not try again until it
@@ -277,32 +373,7 @@ impl SmartIndex {
     /// # Errors
     /// [`SmartError::Sqlite`].
     pub fn unreadable(&self, item: &Item, pass: Pass) -> Result<()> {
-        self.keep(item, pass, None)
-    }
-
-    fn keep(&self, item: &Item, pass: Pass, text: Option<&str>) -> Result<()> {
-        let size = i64::try_from(item.size).unwrap_or(i64::MAX);
-        let failed = if text.is_some() { 0 } else { pass.bit() };
-        // The search's markers must stay unambiguous.
-        let text = text.map(|t| t.replace([MARK.0, MARK.1], " "));
-        // A row for an older version of the file starts over: what earlier
-        // passes read belongs to the file that was there before.
-        self.lock()
-            .execute(
-                "INSERT INTO files (path, size, modified, passes, failed, text)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6)
-                 ON CONFLICT (path) DO UPDATE SET
-                     passes = CASE WHEN size = excluded.size AND modified IS excluded.modified
-                              THEN passes | excluded.passes ELSE excluded.passes END,
-                     failed = CASE WHEN size = excluded.size AND modified IS excluded.modified
-                              THEN failed | excluded.failed ELSE excluded.failed END,
-                     text = excluded.text,
-                     size = excluded.size,
-                     modified = excluded.modified",
-                params![item.path, size, item.modified, pass.bit(), failed, text],
-            )
-            .map(drop)
-            .map_err(sql("saving what was read"))
+        keep(&self.lock(), item, pass, None, true).map(drop)
     }
 
     /// The words read from `path`, if it has been read.
@@ -367,6 +438,75 @@ impl SmartIndex {
         })
     }
 
+    /// The photos that look most like `search` (from
+    /// [`crate::WordLooks::search`]), best first, at most `most`, leaving out
+    /// any scoring under [`LOOKS_FLOOR`].
+    ///
+    /// Compares against every photo's vector: 10,000 photos is 5 MB read and
+    /// 5 million multiplications, a few tens of milliseconds on a phone. Only
+    /// a photo that clears the floor costs its path.
+    ///
+    /// # Errors
+    /// [`SmartError::Sqlite`].
+    pub fn looks_like(&self, search: &[f32], most: usize) -> Result<Vec<LookHit>> {
+        // Scaled once here rather than each stored byte, each time.
+        let search: Vec<f32> = search.iter().map(|x| x / STEPS).collect();
+        let conn = self.lock();
+        let mut every = conn
+            .prepare_cached("SELECT l.vector, f.path FROM looks l JOIN files f ON f.id = l.id")
+            .map_err(sql("searching photos"))?;
+        let mut rows = every.query([]).map_err(sql("searching photos"))?;
+        let mut hits = Vec::new();
+        while let Some(row) = rows.next().map_err(sql("searching photos"))? {
+            let vector = row
+                .get_ref(0)
+                .and_then(|v| v.as_blob().map_err(Into::into))
+                .map_err(sql("searching photos"))?;
+            let score: f32 = vector
+                .iter()
+                .zip(&search)
+                .map(|(&b, x)| f32::from(b.cast_signed()) * x)
+                .sum();
+            if score >= LOOKS_FLOOR {
+                let path = row.get(1).map_err(sql("searching photos"))?;
+                hits.push(LookHit { path, score });
+            }
+        }
+        hits.sort_by(|a, b| b.score.total_cmp(&a.score));
+        hits.truncate(most);
+        Ok(hits)
+    }
+
+    /// Whether any photo has been looked at, so search has something to
+    /// compare against.
+    ///
+    /// # Errors
+    /// [`SmartError::Sqlite`].
+    pub fn has_looks(&self) -> Result<bool> {
+        self.lock()
+            .query_row("SELECT EXISTS (SELECT 1 FROM looks)", [], |row| row.get(0))
+            .map_err(sql("counting"))
+    }
+
+    /// Forget what every photo shows, keeping the words read, as when that
+    /// part of smart search is switched off and its files removed.
+    ///
+    /// # Errors
+    /// [`SmartError::Sqlite`].
+    pub fn forget_looks(&self) -> Result<()> {
+        self.lock()
+            .execute_batch(
+                "BEGIN;
+                 DELETE FROM looks;
+                 -- 2 is Pass::Looks.
+                 UPDATE files SET passes = passes & ~2, failed = failed & ~2 WHERE passes & 2;
+                 COMMIT;
+                 VACUUM;
+                 PRAGMA wal_checkpoint(TRUNCATE);",
+            )
+            .map_err(sql("forgetting what photos show"))
+    }
+
     /// Forget everything read, as when smart search's files are removed,
     /// and give the space back: `VACUUM` alone leaves the freed pages in the
     /// write-ahead log until a checkpoint, so it is truncated too.
@@ -376,7 +516,8 @@ impl SmartIndex {
     pub fn clear(&self) -> Result<()> {
         self.lock()
             .execute_batch(
-                "DELETE FROM files;
+                "DELETE FROM looks;
+                 DELETE FROM files;
                  INSERT INTO files_fts (files_fts) VALUES ('optimize');
                  VACUUM;
                  PRAGMA wal_checkpoint(TRUNCATE);",
@@ -395,6 +536,49 @@ impl SmartIndex {
             })
             .map_err(sql("counting"))
     }
+}
+
+/// Notes that `pass` has read `item`, or `failed` to, with the words found
+/// when it is the text pass; answers the file's row id.
+///
+/// A row for an older version of the file starts over: what earlier passes
+/// read belongs to the file that was there before (its vector goes by
+/// trigger). Otherwise each pass changes only its own reading, so finding
+/// what a photo shows never wipes the words read from it.
+fn keep(
+    conn: &Connection,
+    item: &Item,
+    pass: Pass,
+    text: Option<&str>,
+    failed: bool,
+) -> Result<i64> {
+    let size = i64::try_from(item.size).unwrap_or(i64::MAX);
+    let failed = if failed { pass.bit() } else { 0 };
+    conn.query_row(
+        "INSERT INTO files (path, size, modified, passes, failed, text)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+         ON CONFLICT (path) DO UPDATE SET
+             passes = CASE WHEN size = excluded.size AND modified IS excluded.modified
+                      THEN passes | excluded.passes ELSE excluded.passes END,
+             failed = CASE WHEN size = excluded.size AND modified IS excluded.modified
+                      THEN failed | excluded.failed ELSE excluded.failed END,
+             text = CASE WHEN size = excluded.size AND modified IS excluded.modified AND NOT ?7
+                    THEN text ELSE excluded.text END,
+             size = excluded.size,
+             modified = excluded.modified
+         RETURNING id",
+        params![
+            item.path,
+            size,
+            item.modified,
+            pass.bit(),
+            failed,
+            text,
+            pass == Pass::Text
+        ],
+        |row| row.get(0),
+    )
+    .map_err(sql("saving what was read"))
 }
 
 /// A file as it was when read: size, time changed, passes done.

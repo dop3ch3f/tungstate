@@ -2,6 +2,10 @@
 //! text reader for photos first), searching what was read, and the Settings
 //! rows that switch it on, start it and pause it.
 //!
+//! Finding photos by what they show is a second switch with its own, much
+//! bigger download (the photo model). While it is on, each photo is looked
+//! at as well as read, in the same visit.
+//!
 //! Reading happens in two ways, never on a schedule:
 //! - while the app is open and smart search is on, until it goes to the
 //!   background or is paused;
@@ -13,7 +17,7 @@
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, mpsc};
 use std::time::{Duration, Instant};
 
 use image::RgbImage;
@@ -21,16 +25,21 @@ use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State};
 use tauri_plugin_photos::{Notice, PhotosExt};
 use tungstate_index::Kind;
+use tungstate_smart::models::Model;
 use tungstate_smart::{
-    Ended, Found, Item, Missed, Pass, Progress, SmartError, SmartIndex, Source, TextReader,
-    documents, models, picture_words,
+    Due, Ended, Found, Item, LookHit, Missed, Pass, PhotoLooks, Progress, Reading, SmartError,
+    SmartIndex, Source, TextReader, WordLooks, documents, models, picture_readings,
 };
 
 use crate::{App, lock, search};
 
 const ON: &str = "smart.on";
+const LOOKS_ON: &str = "smart.looks";
 const WIFI_ONLY: &str = "smart.wifi_only";
 const PAUSED: &str = "smart.paused";
+
+/// Fewer letters than this say too little to find a photo by.
+const LOOKS_LEAST: usize = 3;
 
 /// The window hears how far at most this often while reading: a photo takes
 /// a fraction of a second, and redrawing Settings for each would be waste.
@@ -57,7 +66,15 @@ pub(crate) struct Smart {
     keep: Mutex<Option<Keep>>,
     now: Mutex<Now>,
     told: Mutex<Option<Instant>>,
+    /// The way to the text half of the photo model, for searches. It lives
+    /// on a thread of its own, as its tokenizer can't be shared between
+    /// threads: started on the first search, and ended (the 65 MB let go)
+    /// when the app leaves the screen, by dropping this.
+    words: Mutex<Option<mpsc::Sender<WordsAsk>>>,
 }
+
+/// Words to turn into a search vector, and where to send it.
+type WordsAsk = (String, mpsc::Sender<tungstate_smart::Result<Vec<f32>>>);
 
 /// What the run is doing, for the window.
 #[derive(Debug, Clone, Default)]
@@ -65,6 +82,8 @@ struct Now {
     doing: Doing,
     /// Model bytes in hand while fetching.
     got: u64,
+    /// What is being fetched is the photo model, not the text reader.
+    fetching_looks: bool,
     progress: Progress,
     problem: Option<String>,
 }
@@ -100,6 +119,13 @@ pub(crate) struct SmartState {
     problem: Option<String>,
     /// What its files take, for removing them.
     bytes: u64,
+    /// Finding photos by what they show is switched on.
+    looks: bool,
+    /// Photo model bytes in hand, and needed in all.
+    looks_got: u64,
+    looks_need: u64,
+    /// The download under way is the photo model's.
+    fetching_looks: bool,
 }
 
 impl Smart {
@@ -119,7 +145,76 @@ impl Smart {
             keep: Mutex::new(None),
             now: Mutex::new(Now::default()),
             told: Mutex::new(None),
+            words: Mutex::new(None),
         }
+    }
+
+    /// Photos that show what `query` describes, best first, while finding
+    /// them that way is on. `None` when it is off, the query is too short,
+    /// or nothing has been looked at yet.
+    pub(crate) fn find_looks(&self, app: &App, query: &str, most: usize) -> Option<Vec<LookHit>> {
+        let query = query.trim();
+        if !looks_on(app) || query.chars().count() < LOOKS_LEAST {
+            return None;
+        }
+        let index = self.index.as_ref()?;
+        // Before loading 65 MB of model for nothing to compare against.
+        if !index.has_looks().unwrap_or(false) {
+            return None;
+        }
+        let (reply, answer) = mpsc::channel();
+        self.words_thread()?.send((query.to_owned(), reply)).ok()?;
+        // No answer means the model would not load; that thread has ended
+        // and logged why, and the next search tries again.
+        let search = answer
+            .recv()
+            .ok()?
+            .inspect_err(|error| tracing::warn!(%error, "reading a search for photos failed"))
+            .ok()?;
+        index
+            .looks_like(&search, most)
+            .inspect_err(|error| tracing::warn!(%error, "searching photos failed"))
+            .ok()
+    }
+
+    /// The way to the text half of the photo model, starting its thread if
+    /// need be. Searches queue on it, so quick typing loads it once.
+    fn words_thread(&self) -> Option<mpsc::Sender<WordsAsk>> {
+        let dir = self.dir.clone()?;
+        let mut words = lock(&self.words);
+        if let Some(ask) = words.as_ref() {
+            return Some(ask.clone());
+        }
+        if !models::missing(&dir, &models::LOOKS).is_empty() {
+            return None;
+        }
+        let (ask, asks) = mpsc::channel::<WordsAsk>();
+        std::thread::Builder::new()
+            .name("photo-search".into())
+            .spawn(move || {
+                let model = match WordLooks::load(&dir) {
+                    Ok(model) => model,
+                    Err(error) => {
+                        tracing::warn!(%error, "the photo model would not load");
+                        return;
+                    }
+                };
+                // Ends when every sender has gone, dropping the model.
+                for (query, reply) in asks {
+                    let _ = reply.send(model.search(&query));
+                }
+            })
+            .inspect_err(|error| tracing::warn!(%error, "could not start photo search"))
+            .ok()?;
+        *words = Some(ask.clone());
+        Some(ask)
+    }
+
+    /// Lets go of the text half of the photo model; the next search loads
+    /// it again. Its thread ends once any search in hand is answered.
+    fn drop_word_looks(&self) {
+        let words = lock(&self.words).take();
+        drop(words);
     }
 
     /// Files whose words match `query`, best first, while smart search is
@@ -137,6 +232,15 @@ impl Smart {
 
     fn halt(&self) {
         lock(&self.stop).store(true, Ordering::Release);
+    }
+
+    /// Waits for a halted run to finish, which is after the photo in hand,
+    /// well inside the ten seconds allowed.
+    fn wait_out(&self) {
+        let waited = Instant::now();
+        while self.busy.load(Ordering::Acquire) && waited.elapsed() < Duration::from_secs(10) {
+            std::thread::sleep(Duration::from_millis(100));
+        }
     }
 
     fn kept(&self) -> bool {
@@ -170,33 +274,44 @@ impl Smart {
     fn state(&self, app: &App, progress: Option<Progress>) -> SmartState {
         let now = lock(&self.now).clone();
         let progress = progress.unwrap_or(now.progress);
-        let need = models::total(&models::TEXT);
-        let (got, bytes) = self.dir.as_deref().map_or((0, 0), |dir| {
+        let (got, looks_got, bytes) = self.dir.as_deref().map_or((0, 0, 0), |dir| {
             let got = models::have(dir, &models::TEXT);
+            let looks_got = models::have(dir, &models::LOOKS);
             // An empty index is a few pages of table layout, not something
             // worth offering to remove.
             let read = self
                 .index
                 .as_ref()
                 .is_some_and(|index| !index.is_empty().unwrap_or(true));
-            (got, got + if read { index_bytes(dir) } else { 0 })
+            let index = if read { index_bytes(dir) } else { 0 };
+            (got, looks_got, got + looks_got + index)
         });
+        // While fetching, the download's own count is the fresh one.
+        let fetching = now.doing == Doing::Fetching;
         SmartState {
             on: flag(app, ON, false),
             wifi_only: flag(app, WIFI_ONLY, true),
             paused: flag(app, PAUSED, false),
             doing: now.doing,
             kept: self.kept(),
-            got: if now.doing == Doing::Fetching {
+            got: if fetching && !now.fetching_looks {
                 now.got
             } else {
                 got
             },
-            need,
+            need: models::total(&models::TEXT),
             done: progress.done,
             total: progress.total,
             problem: now.problem,
             bytes,
+            looks: flag(app, LOOKS_ON, false),
+            looks_got: if fetching && now.fetching_looks {
+                now.got
+            } else {
+                looks_got
+            },
+            looks_need: models::total(&models::LOOKS),
+            fetching_looks: fetching && now.fetching_looks,
         }
     }
 }
@@ -228,6 +343,20 @@ pub(crate) fn is_on(app: &App) -> bool {
     flag(app, ON, false)
 }
 
+/// Smart search, and finding photos by what they show, are both on.
+pub(crate) fn looks_on(app: &App) -> bool {
+    is_on(app) && flag(app, LOOKS_ON, false)
+}
+
+/// The passes each photo needs: its words, and what it shows if that is on.
+fn photo_passes(app: &App) -> &'static [Pass] {
+    if looks_on(app) {
+        &[Pass::Text, Pass::Looks]
+    } else {
+        &[Pass::Text]
+    }
+}
+
 /// Smart search wants to be reading whenever the app is open.
 fn wanted(app: &App) -> bool {
     flag(app, ON, false) && !flag(app, PAUSED, false)
@@ -249,8 +378,8 @@ fn count(app: &AppHandle) -> Option<Progress> {
     let (pictures, documents) = items(app).ok()?;
     let state = app.state::<App>();
     let index = state.smart.index.as_ref()?;
-    let (_, photos) = index.due(&pictures, Pass::Text).ok()?;
-    let (_, docs) = index.due(&documents, Pass::Text).ok()?;
+    let (_, photos) = index.due(&pictures, photo_passes(&state)).ok()?;
+    let (_, docs) = index.due(&documents, &[Pass::Text]).ok()?;
     Some(photos + docs)
 }
 
@@ -277,6 +406,53 @@ pub(crate) fn smart_switch(
         state.smart.unkeep();
         state.smart.halt();
         state.smart.set(|now| now.problem = None);
+    }
+    Ok(smart_state(app.clone(), state))
+}
+
+/// Finding photos by what they show, on or off. A run under way starts
+/// again, so it fetches the photo model and looks at photos, or stops doing
+/// so, at once.
+#[tauri::command(async)]
+pub(crate) fn smart_looks(
+    on: bool,
+    app: AppHandle,
+    state: State<'_, App>,
+) -> Result<SmartState, String> {
+    set_flag(&state, LOOKS_ON, on)?;
+    if !on {
+        state.smart.drop_word_looks();
+    }
+    if wanted(&state) {
+        state.smart.halt();
+        start(&app, false);
+    }
+    Ok(smart_state(app.clone(), state))
+}
+
+/// Removes the photo model and what it saw, once finding photos by what
+/// they show is off. The words read stay.
+#[tauri::command(async)]
+pub(crate) fn smart_remove_looks(
+    app: AppHandle,
+    state: State<'_, App>,
+) -> Result<SmartState, String> {
+    let smart = &state.smart;
+    if looks_on(&state) {
+        return Err("Turn off finding photos by what they show first.".into());
+    }
+    // A run may be fetching it, if the switch went off moments ago.
+    smart.halt();
+    smart.wait_out();
+    if let Some(dir) = &smart.dir {
+        models::remove(dir, &models::LOOKS);
+    }
+    smart.drop_word_looks();
+    if let Some(index) = &smart.index {
+        index.forget_looks().map_err(|e| e.to_string())?;
+    }
+    if wanted(&state) {
+        start(&app, false);
     }
     Ok(smart_state(app.clone(), state))
 }
@@ -327,14 +503,12 @@ pub(crate) fn smart_remove(app: AppHandle, state: State<'_, App>) -> Result<Smar
         return Err("Turn smart search off first.".into());
     }
     smart.halt();
-    // The run stops after the photo in hand, well inside this.
-    let waited = Instant::now();
-    while smart.busy.load(Ordering::Acquire) && waited.elapsed() < Duration::from_secs(10) {
-        std::thread::sleep(Duration::from_millis(100));
-    }
+    smart.wait_out();
     if let Some(dir) = &smart.dir {
         models::remove(dir, &models::TEXT);
+        models::remove(dir, &models::LOOKS);
     }
+    smart.drop_word_looks();
     if let Some(index) = &smart.index {
         index.clear().map_err(|e| e.to_string())?;
     }
@@ -357,6 +531,7 @@ pub(crate) fn suspended(app: &AppHandle) {
     if !smart.kept() {
         smart.halt();
     }
+    smart.drop_word_looks();
 }
 
 /// The app came back to the front.
@@ -423,9 +598,9 @@ fn start(app: &AppHandle, kept: bool) {
     }
 }
 
-/// One run: read every document not read, then fetch the text reader if it
-/// is missing, then read every photo not read. `Err` is a problem to show;
-/// being stopped is not one.
+/// One run: read every document not read; fetch the text reader, and the
+/// photo model if that is on, when missing; then read, and look at, every
+/// photo not done. `Err` is a problem to show; being stopped is not one.
 fn work(app: &AppHandle, stop: &AtomicBool) -> Result<(), String> {
     let state = app.state::<App>();
     let smart = &state.smart;
@@ -435,10 +610,10 @@ fn work(app: &AppHandle, stop: &AtomicBool) -> Result<(), String> {
 
     let (pictures, documents) = fresh_items(app, index)?;
     let (docs_due, docs_done) = index
-        .due(&documents, Pass::Text)
+        .due(&documents, &[Pass::Text])
         .map_err(|e| e.to_string())?;
-    let (photos_due, photos_done) = index
-        .due(&pictures, Pass::Text)
+    let (mut photos_due, mut photos_done) = index
+        .due(&pictures, photo_passes(&state))
         .map_err(|e| e.to_string())?;
     let mut so_far = docs_done + photos_done;
     smart.tell(app, |now| {
@@ -449,7 +624,10 @@ fn work(app: &AppHandle, stop: &AtomicBool) -> Result<(), String> {
     // Documents first: they need no download and take moments each, so
     // search finds them while the text reader is still on its way.
     if !docs_due.is_empty() {
-        let read = |item: &Item| documents::read(Path::new(&item.path), item.size);
+        let read = |due: &Due| {
+            documents::read(Path::new(&due.item.path), due.item.size)
+                .map(|text| vec![Reading::Text(text)])
+        };
         let (ended, left) = read_all(app, index, &docs_due, so_far, read, stop)?;
         if ended == Ended::Stopped {
             return Ok(());
@@ -460,23 +638,8 @@ fn work(app: &AppHandle, stop: &AtomicBool) -> Result<(), String> {
         return Ok(());
     }
 
-    if !models::missing(dir, &models::TEXT).is_empty() {
-        let network = app.photos().network().unwrap_or_default();
-        if !network.online {
-            return Err("Waiting for a connection to download the text reader".into());
-        }
-        if network.metered && flag(&state, WIFI_ONLY, true) {
-            return Err("Waiting for Wi-Fi to download the text reader".into());
-        }
-        smart.tell(app, |now| now.doing = Doing::Fetching);
-        match models::fetch(models::HOST, dir, &models::TEXT, stop, |got| {
-            smart.tell(app, |now| now.got = got);
-        }) {
-            Ok(()) => {}
-            Err(SmartError::Stopped) => return Ok(()),
-            Err(error) => return Err(error.to_string()),
-        }
-        smart.tell(app, |now| now.doing = Doing::Reading);
+    if !fetched(app, dir, false, stop)? {
+        return Ok(());
     }
     let mut reader = TextReader::load(dir).map_err(|error| {
         // A file that passed its hash yet will not load is not worth
@@ -484,21 +647,98 @@ fn work(app: &AppHandle, stop: &AtomicBool) -> Result<(), String> {
         models::remove(dir, &models::TEXT);
         error.to_string()
     })?;
+
+    // The photo model is optional to this run: if it can't be had now, the
+    // photos' words are still read, and Settings says why the rest waits.
+    let mut waiting = None;
+    let mut looker = None;
+    if photos_due
+        .iter()
+        .any(|due| due.passes.contains(&Pass::Looks))
+    {
+        match fetched(app, dir, true, stop) {
+            Ok(false) => return Ok(()),
+            Ok(true) => match PhotoLooks::load(dir) {
+                Ok(looks) => looker = Some(looks),
+                Err(error) => {
+                    models::remove(dir, &models::LOOKS);
+                    waiting = Some(error.to_string());
+                }
+            },
+            Err(why) => waiting = Some(why),
+        }
+        if looker.is_none() {
+            // Counted again as words only, so this run's count can finish.
+            let before = photos_done.done;
+            (photos_due, photos_done) = index
+                .due(&pictures, &[Pass::Text])
+                .map_err(|e| e.to_string())?;
+            so_far.done = so_far.done - before + photos_done.done;
+        }
+    }
+
     let source = PhoneSource {
         app,
         out: dir.join("reading.jpg"),
     };
-    let read = picture_words(&source, &mut reader);
+    let read = picture_readings(
+        &source,
+        &mut reader,
+        looker
+            .as_mut()
+            .map(|l| l as &mut dyn tungstate_smart::Looker),
+    );
     let (ended, _) = read_all(app, index, &photos_due, so_far, read, stop)?;
     let _ = std::fs::remove_file(&source.out);
-    if ended == Ended::Finished {
-        tracing::info!(
-            documents = docs_due.len(),
-            photos = photos_due.len(),
-            "smart search read everything"
-        );
+    if ended == Ended::Stopped {
+        return Ok(());
     }
-    Ok(())
+    tracing::info!(
+        documents = docs_due.len(),
+        photos = photos_due.len(),
+        "smart search read everything"
+    );
+    waiting.map_or(Ok(()), Err)
+}
+
+/// Makes sure the text reader, or with `looks` the photo model, is here,
+/// fetching it if it may. `Ok(false)` if stopped while fetching; `Err` says
+/// why it can't be had now.
+fn fetched(app: &AppHandle, dir: &Path, looks: bool, stop: &AtomicBool) -> Result<bool, String> {
+    let (set, what): (&[Model], _) = if looks {
+        (&models::LOOKS, "the photo model")
+    } else {
+        (&models::TEXT, "the text reader")
+    };
+    if models::missing(dir, set).is_empty() {
+        return Ok(true);
+    }
+    let state = app.state::<App>();
+    let smart = &state.smart;
+    let network = app.photos().network().unwrap_or_default();
+    if !network.online {
+        return Err(format!("Waiting for a connection to download {what}"));
+    }
+    if network.metered && flag(&state, WIFI_ONLY, true) {
+        return Err(format!("Waiting for Wi-Fi to download {what}"));
+    }
+    smart.tell(app, |now| {
+        now.doing = Doing::Fetching;
+        now.fetching_looks = looks;
+        now.got = models::have(dir, set);
+    });
+    let result = models::fetch(models::HOST, dir, set, stop, |got| {
+        smart.tell(app, |now| now.got = got);
+    });
+    smart.tell(app, |now| {
+        now.doing = Doing::Reading;
+        now.fetching_looks = false;
+    });
+    match result {
+        Ok(()) => Ok(true),
+        Err(SmartError::Stopped) => Ok(false),
+        Err(error) => Err(error.to_string()),
+    }
 }
 
 /// Reads each of `due` with `read`, telling the window and the notification
@@ -506,9 +746,9 @@ fn work(app: &AppHandle, stop: &AtomicBool) -> Result<(), String> {
 fn read_all(
     app: &AppHandle,
     index: &SmartIndex,
-    due: &[Item],
+    due: &[Due],
     so_far: Progress,
-    read: impl FnMut(&Item) -> Result<String, Missed>,
+    read: impl FnMut(&Due) -> Result<Vec<Reading>, Missed>,
     stop: &AtomicBool,
 ) -> Result<(Ended, Progress), String> {
     let state = app.state::<App>();

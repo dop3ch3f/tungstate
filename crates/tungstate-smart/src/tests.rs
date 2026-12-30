@@ -79,11 +79,11 @@ fn index_all(
 ) -> (Ended, Vec<String>, Progress) {
     let stop = AtomicBool::new(false);
     let reader = Counting::new(&stop, stop_after);
-    let (due, start) = index.due(pictures, Pass::Text).unwrap();
+    let (due, start) = index.due(pictures, &[Pass::Text]).unwrap();
     reader.queue(
-        &due.iter()
+        &items(&due)
+            .into_iter()
             .filter(|p| !p.path.contains("broken") && !p.path.contains("busy"))
-            .cloned()
             .collect::<Vec<_>>(),
     );
     let mut last = start;
@@ -91,13 +91,18 @@ fn index_all(
         index,
         &due,
         start,
-        picture_words(&Pictures, &mut &reader),
+        picture_readings(&Pictures, &mut &reader, None),
         &stop,
         |tick| last = tick.progress,
     )
     .unwrap();
     assert_eq!(left, last, "the answer agrees with the last tick");
     (ended, reader.read.take(), last)
+}
+
+/// Just the files of a list of due ones.
+fn items(due: &[Due]) -> Vec<Item> {
+    due.iter().map(|d| d.item.clone()).collect()
 }
 
 fn phone() -> Vec<Item> {
@@ -152,8 +157,8 @@ fn what_was_read_survives_the_app_being_killed() {
         // Dropped without any goodbye, as when Android kills the app.
     }
     let index = SmartIndex::open(&file).unwrap();
-    let (due, progress) = index.due(&phone(), Pass::Text).unwrap();
-    assert_eq!(due, [picture("/s/DCIM/d.jpg", 40, 4)]);
+    let (due, progress) = index.due(&phone(), &[Pass::Text]).unwrap();
+    assert_eq!(items(&due), [picture("/s/DCIM/d.jpg", 40, 4)]);
     assert_eq!(progress, Progress { done: 3, total: 4 });
 }
 
@@ -163,10 +168,10 @@ fn a_deleted_picture_is_forgotten() {
     index_all(&index, &phone(), usize::MAX);
     let fewer = &phone()[..3];
     // Counting changes nothing; only a complete list forgets.
-    index.due(fewer, Pass::Text).unwrap();
+    index.due(fewer, &[Pass::Text]).unwrap();
     assert!(index.text("/s/DCIM/d.jpg").unwrap().is_some());
     assert_eq!(index.forget_others(fewer).unwrap(), 1);
-    let (due, progress) = index.due(fewer, Pass::Text).unwrap();
+    let (due, progress) = index.due(fewer, &[Pass::Text]).unwrap();
     assert_eq!(due, []);
     assert_eq!(progress.total, 3);
     assert_eq!(index.text("/s/DCIM/d.jpg").unwrap(), None);
@@ -182,7 +187,7 @@ fn clearing_forgets_everything_and_gives_the_space_back() {
         .map(|n| picture(&format!("/s/{n}.jpg"), n, 1))
         .collect();
     for p in &many {
-        index.record(p, Pass::Text, &"words ".repeat(50)).unwrap();
+        index.record(p, &"words ".repeat(50)).unwrap();
     }
     assert!(!index.is_empty().unwrap());
     index.clear().unwrap();
@@ -201,12 +206,12 @@ fn an_unreadable_picture_is_not_tried_again_until_it_changes() {
     ];
     let (_, _, progress) = index_all(&index, &pictures, usize::MAX);
     assert_eq!(progress, Progress { done: 2, total: 2 });
-    assert_eq!(index.due(&pictures, Pass::Text).unwrap().0, []);
+    assert_eq!(index.due(&pictures, &[Pass::Text]).unwrap().0, []);
 
     let mut changed = pictures.clone();
     changed[0].modified = Some(9);
-    let (due, _) = index.due(&changed, Pass::Text).unwrap();
-    assert_eq!(due, [picture("/s/broken.jpg", 1, 9)]);
+    let (due, _) = index.due(&changed, &[Pass::Text]).unwrap();
+    assert_eq!(items(&due), [picture("/s/broken.jpg", 1, 9)]);
 }
 
 #[test]
@@ -216,8 +221,8 @@ fn a_picture_that_is_busy_now_is_left_for_the_next_run() {
     let (ended, _, progress) = index_all(&index, &pictures, usize::MAX);
     assert_eq!(ended, Ended::Finished);
     assert_eq!(progress, Progress { done: 1, total: 2 });
-    let (due, _) = index.due(&pictures, Pass::Text).unwrap();
-    assert_eq!(due, [picture("/s/busy.jpg", 1, 1)]);
+    let (due, _) = index.due(&pictures, &[Pass::Text]).unwrap();
+    assert_eq!(items(&due), [picture("/s/busy.jpg", 1, 1)]);
 }
 
 #[test]
@@ -229,6 +234,255 @@ fn a_big_picture_is_shrunk_to_the_reading_size_and_a_small_one_kept() {
     assert_eq!(tall.dimensions(), (14, READ_AT));
     let small = fit(RgbImage::new(300, 200));
     assert_eq!(small.dimensions(), (300, 200));
+}
+
+// ── what photos show ─────────────────────────────────────────────────────
+
+/// A unit vector `a` of the way along axis `i` and the rest along `j`, so
+/// its score against axis `i` is `a`.
+fn toward(i: usize, j: usize, a: f32) -> Vec<f32> {
+    let mut v = vec![0.0; looks::SIZE];
+    v[i] = a;
+    v[j] = (1.0 - a * a).sqrt();
+    v
+}
+
+/// Sees every picture as pointing along the first axis, and counts the
+/// pictures it was shown.
+#[derive(Default)]
+struct Looking {
+    seen: usize,
+}
+
+impl Looker for Looking {
+    fn look(&mut self, _picture: &RgbImage) -> std::result::Result<Vec<f32>, String> {
+        self.seen += 1;
+        Ok(toward(0, 1, 1.0))
+    }
+}
+
+/// Opens pictures and counts how often, so reading two passes can be seen
+/// to open each picture once.
+#[derive(Default)]
+struct CountingSource {
+    opened: RefCell<usize>,
+}
+
+impl Source for CountingSource {
+    fn open(&self, picture: &Item) -> std::result::Result<RgbImage, Missed> {
+        *self.opened.borrow_mut() += 1;
+        Pictures.open(picture)
+    }
+}
+
+/// Runs both passes over `pictures`, with words that fail for "unreadable".
+fn look_all(index: &SmartIndex, pictures: &[Item]) -> (usize, usize, Progress) {
+    let stop = AtomicBool::new(false);
+    let reader = Counting::new(&stop, usize::MAX);
+    let mut looker = Looking::default();
+    let source = CountingSource::default();
+    let (due, start) = index.due(pictures, &[Pass::Text, Pass::Looks]).unwrap();
+    reader.queue(
+        &due.iter()
+            .filter(|d| d.passes.contains(&Pass::Text))
+            .map(|d| d.item.clone())
+            .collect::<Vec<_>>(),
+    );
+    let (_, progress) = run(
+        index,
+        &due,
+        start,
+        picture_readings(&source, &mut &reader, Some(&mut looker)),
+        &stop,
+        |_| {},
+    )
+    .unwrap();
+    (source.opened.take(), looker.seen, progress)
+}
+
+#[test]
+fn both_passes_read_a_photo_opened_once() {
+    let index = SmartIndex::open_in_memory().unwrap();
+    let (opened, seen, progress) = look_all(&index, &phone());
+    assert_eq!((opened, seen), (4, 4));
+    assert_eq!(progress, Progress { done: 4, total: 4 });
+    assert_eq!(index.looks_like(&toward(0, 1, 1.0), 10).unwrap().len(), 4);
+    assert_eq!(found(&index, "words").len(), 4);
+}
+
+#[test]
+fn switching_looks_on_later_looks_at_each_photo_and_keeps_its_words() {
+    let index = SmartIndex::open_in_memory().unwrap();
+    index_all(&index, &phone(), usize::MAX);
+    let (due, progress) = index.due(&phone(), &[Pass::Text, Pass::Looks]).unwrap();
+    assert_eq!(progress, Progress { done: 0, total: 4 });
+    assert!(due.iter().all(|d| d.passes == [Pass::Looks]));
+
+    let (_, seen, progress) = look_all(&index, &phone());
+    assert_eq!((seen, progress.done), (4, 4));
+    // Recording what a photo shows leaves its words alone.
+    assert_eq!(
+        index.text("/s/DCIM/a.jpg").unwrap().as_deref(),
+        Some("words in /s/DCIM/a.jpg")
+    );
+    assert_eq!(found(&index, "words").len(), 4);
+    assert_eq!(
+        index.due(&phone(), &[Pass::Text, Pass::Looks]).unwrap().0,
+        []
+    );
+}
+
+#[test]
+fn a_photo_whose_words_fail_is_still_looked_at() {
+    let index = SmartIndex::open_in_memory().unwrap();
+    let pictures = [picture("/s/unreadable.jpg", 1, 1)];
+    let (_, seen, _) = look_all(&index, &pictures);
+    assert_eq!(seen, 1);
+    assert_eq!(index.text(&pictures[0].path).unwrap(), None);
+    assert_eq!(index.looks_like(&toward(0, 1, 1.0), 10).unwrap().len(), 1);
+    assert_eq!(
+        index.due(&pictures, &[Pass::Text, Pass::Looks]).unwrap().0,
+        []
+    );
+}
+
+#[test]
+fn an_edited_or_deleted_photo_loses_what_it_showed() {
+    let index = SmartIndex::open_in_memory().unwrap();
+    look_all(&index, &phone());
+    let search = toward(0, 1, 1.0);
+
+    let mut later = phone();
+    later[0].size = 11;
+    let (due, _) = index.due(&later, &[Pass::Text, Pass::Looks]).unwrap();
+    assert_eq!(due.len(), 1);
+    assert_eq!(due[0].passes, [Pass::Text, Pass::Looks]);
+    // Its words are read again first: the old vector must not survive that.
+    index.record(&later[0], "new words").unwrap();
+    assert_eq!(index.looks_like(&search, 10).unwrap().len(), 3);
+
+    index.forget_others(&later[1..]).unwrap();
+    let left: Vec<String> = index
+        .looks_like(&search, 10)
+        .unwrap()
+        .into_iter()
+        .map(|h| h.path)
+        .collect();
+    assert_eq!(left.len(), 3);
+    assert!(!left.contains(&"/s/DCIM/a.jpg".to_string()));
+}
+
+#[test]
+fn the_photos_most_like_a_search_come_first_and_misses_stay_out() {
+    let index = SmartIndex::open_in_memory().unwrap();
+    // Scores as a search's vector gives them: how far each stands out.
+    for (name, score) in [
+        ("close", 0.05),
+        ("best", 0.09),
+        ("faint", 0.02),
+        ("under", 0.01),
+        ("other", -0.03),
+    ] {
+        index
+            .record_looks(
+                &picture(&format!("/s/{name}.jpg"), 1, 1),
+                &toward(0, 1, score),
+            )
+            .unwrap();
+    }
+    let search = toward(0, 1, 1.0);
+    let hits = index.looks_like(&search, 10).unwrap();
+    let names: Vec<&str> = hits.iter().map(|h| h.path.as_str()).collect();
+    assert_eq!(names, ["/s/best.jpg", "/s/close.jpg", "/s/faint.jpg"]);
+    // Kept as bytes, the scores barely move.
+    assert!((hits[0].score - 0.09).abs() < 0.005, "{}", hits[0].score);
+    assert_eq!(index.looks_like(&search, 2).unwrap().len(), 2);
+}
+
+#[test]
+fn a_search_nothing_looks_like_finds_nothing() {
+    let search = toward(0, 1, 1.0);
+    let index = SmartIndex::open_in_memory().unwrap();
+    assert_eq!(index.looks_like(&search, 10).unwrap(), []);
+    index
+        .record_looks(&picture("/s/a.jpg", 1, 1), &toward(0, 1, 0.005))
+        .unwrap();
+    assert_eq!(index.looks_like(&search, 10).unwrap(), []);
+}
+
+#[test]
+fn forgetting_looks_keeps_the_words_and_looks_again_next_time() {
+    let index = SmartIndex::open_in_memory().unwrap();
+    look_all(&index, &phone());
+    assert!(index.has_looks().unwrap());
+    index.forget_looks().unwrap();
+    assert!(!index.has_looks().unwrap());
+    assert_eq!(found(&index, "words").len(), 4);
+    let (due, progress) = index.due(&phone(), &[Pass::Text, Pass::Looks]).unwrap();
+    assert_eq!(progress.done, 0);
+    assert!(due.iter().all(|d| d.passes == [Pass::Looks]));
+    assert_eq!(index.due(&phone(), &[Pass::Text]).unwrap().0, []);
+}
+
+#[test]
+fn clearing_forgets_what_photos_show_too() {
+    let index = SmartIndex::open_in_memory().unwrap();
+    look_all(&index, &phone());
+    index.clear().unwrap();
+    assert!(!index.has_looks().unwrap());
+}
+
+/// The real models, on two plain pictures. Needs the models: set
+/// `TUNGSTATE_MODELS` to a folder holding them, or it downloads 155 MB.
+#[test]
+#[ignore = "needs the 155 MB photo model"]
+fn a_photo_is_found_by_words_for_what_it_shows() {
+    let fetched = tempfile::tempdir().unwrap();
+    let dir = std::env::var_os("TUNGSTATE_MODELS").map_or_else(
+        || {
+            models::fetch(
+                models::HOST,
+                fetched.path(),
+                &models::LOOKS,
+                &AtomicBool::new(false),
+                |_| {},
+            )
+            .unwrap();
+            fetched.path().to_path_buf()
+        },
+        std::path::PathBuf::from,
+    );
+    assert_eq!(models::missing(&dir, &models::LOOKS), [] as [&Model; 0]);
+    let mut photo = PhotoLooks::load(&dir).unwrap();
+    let words = WordLooks::load(&dir).unwrap();
+
+    let red = photo
+        .look(&RgbImage::from_pixel(640, 480, image::Rgb([220, 20, 20])))
+        .unwrap();
+    let blue = photo
+        .look(&RgbImage::from_pixel(480, 640, image::Rgb([20, 40, 220])))
+        .unwrap();
+    let says_red = words.look("a plain red picture").unwrap();
+    let says_blue = words.look("a plain blue picture").unwrap();
+    for v in [&red, &blue, &says_red, &says_blue] {
+        assert_eq!(v.len(), looks::SIZE);
+        assert!((looks::alike(v, v) - 1.0).abs() < 1e-3);
+    }
+    let score = |p: &[f32], w: &[f32]| looks::alike(p, w);
+    assert!(score(&red, &says_red) > score(&red, &says_blue));
+    assert!(score(&blue, &says_blue) > score(&blue, &says_red));
+    // Against the plain caption, the red picture stands out for "red" and
+    // not for "blue".
+    let red_search = words.search("a plain red picture").unwrap();
+    let blue_search = words.search("a plain blue picture").unwrap();
+    assert!(
+        score(&red, &red_search) > LOOKS_FLOOR,
+        "{}",
+        score(&red, &red_search)
+    );
+    assert!(score(&red, &blue_search) < score(&red, &red_search));
+    // Long searches are cut to what the model takes, not refused.
+    words.search(&"dog on a beach ".repeat(40)).unwrap();
 }
 
 // ── fetching models ──────────────────────────────────────────────────────
@@ -378,6 +632,17 @@ fn the_pinned_models_are_the_files_the_reader_loads() {
         assert_eq!(m.blake3.len(), 64, "{} needs its hash pinned", m.name);
     }
     assert_eq!(models::total(&models::TEXT), 2_499_479 + 9_713_177);
+
+    let all: HashSet<&str> = models::TEXT
+        .iter()
+        .chain(&models::LOOKS)
+        .map(|m| m.name)
+        .collect();
+    // Removing one set must never take a file of the other.
+    assert_eq!(all.len(), models::TEXT.len() + models::LOOKS.len());
+    for m in models::LOOKS {
+        assert_eq!(m.blake3.len(), 64, "{} needs its hash pinned", m.name);
+    }
 }
 
 /// The real host, over HTTPS with the built-in roots and GitHub's redirect.
@@ -424,11 +689,9 @@ fn a_file_is_found_by_a_word_starting_with_what_was_typed() {
     let screenshot = picture("/s/Screenshots/storage.png", 1, 1);
     let receipt = picture("/s/Download/receipt.pdf", 2, 2);
     index
-        .record(&screenshot, Pass::Text, "Storage\n61 GB free of 128 GB")
+        .record(&screenshot, "Storage\n61 GB free of 128 GB")
         .unwrap();
-    index
-        .record(&receipt, Pass::Text, "Café Lumière\nTotal 4. 20")
-        .unwrap();
+    index.record(&receipt, "Café Lumière\nTotal 4. 20").unwrap();
     index
         .unreadable(&picture("/s/broken.jpg", 3, 3), Pass::Text)
         .unwrap();
@@ -453,7 +716,7 @@ fn a_file_is_found_by_a_word_starting_with_what_was_typed() {
 fn nothing_typed_is_read_as_query_syntax() {
     let index = SmartIndex::open_in_memory().unwrap();
     index
-        .record(&picture("/s/a.png", 1, 1), Pass::Text, "near the text")
+        .record(&picture("/s/a.png", 1, 1), "near the text")
         .unwrap();
     for typed in [
         "\"",
@@ -475,9 +738,9 @@ fn nothing_typed_is_read_as_query_syntax() {
 fn an_edited_or_deleted_file_is_found_by_its_new_words_only() {
     let index = SmartIndex::open_in_memory().unwrap();
     let before = picture("/s/note.txt", 1, 1);
-    index.record(&before, Pass::Text, "old words").unwrap();
+    index.record(&before, "old words").unwrap();
     let after = picture("/s/note.txt", 2, 2);
-    index.record(&after, Pass::Text, "new words").unwrap();
+    index.record(&after, "new words").unwrap();
     assert_eq!(found(&index, "old"), []);
     assert_eq!(found(&index, "new").len(), 1);
 
@@ -496,7 +759,7 @@ fn the_best_matches_come_first_and_the_total_counts_them_all() {
             "a ticket somewhere in a long page of other words"
         };
         index
-            .record(&picture(&format!("/s/{n}.png"), n, 1), Pass::Text, text)
+            .record(&picture(&format!("/s/{n}.png"), n, 1), text)
             .unwrap();
     }
     let found = index.find("ticket", 5).unwrap();
@@ -524,7 +787,7 @@ fn words_read_before_documents_came_along_are_kept_and_searchable() {
     }
     let index = SmartIndex::open(&file).unwrap();
     assert_eq!(found(&index, "board")[0].0, "/s/DCIM/a.jpg");
-    let (due, progress) = index.due(&phone(), Pass::Text).unwrap();
+    let (due, progress) = index.due(&phone(), &[Pass::Text]).unwrap();
     assert_eq!(progress, Progress { done: 1, total: 4 });
     assert_eq!(due.len(), 3);
     drop(index);
@@ -537,11 +800,7 @@ fn words_read_before_documents_came_along_are_kept_and_searchable() {
 fn a_stray_marker_in_what_was_read_cannot_fake_a_match() {
     let index = SmartIndex::open_in_memory().unwrap();
     index
-        .record(
-            &picture("/s/a.txt", 1, 1),
-            Pass::Text,
-            "odd \u{2}bytes\u{3} here",
-        )
+        .record(&picture("/s/a.txt", 1, 1), "odd \u{2}bytes\u{3} here")
         .unwrap();
     assert_eq!(found(&index, "here")[0].1, "odd  bytes  [here]");
 }

@@ -17,6 +17,10 @@ tracing = { workspace = true }
 # built in, and come as ONNX files.
 ocrs = { version = "0.14", default-features = false, features = ["onnx"] }
 rten = { version = "0.28", default-features = false, features = ["onnx_format"] }
+# Finding photos by what they show (CLIP): the tensors its models take, and
+# the tokenizer that turns a search into them. Same family and version as rten.
+rten-tensor = "0.28"
+rten-text = "0.28"
 # Downloading the models: blocking, because the job that waits on it is a
 # plain thread, and rustls on `ring`, as the S3 and WebDAV client already is.
 reqwest = { version = "0.13", default-features = false, features = ["blocking", "rustls-no-provider"] }

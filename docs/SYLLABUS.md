@@ -83,7 +83,7 @@ The "Teaches" column below is adjusted for a Rust newcomer: ownership and borrow
 | F3a | Gate: OCR and a photo model run on Android arm64 at an acceptable size and speed. Passed on `rten` alone, no ONNX Runtime — [tour](slices/f3a-tour.md) | **a receipt read in 0.6 s, a photo matched in 0.1 s** | |
 | F3b | The index job: on-device, pausable, incremental, survives screen-off when started by hand, never scheduled. It downloads the 12 MB text reader (self-hosted, hash-pinned, resumable) and reads the text in each photo — [tour](slices/f3b-tour.md) | **pause, kill, reopen: only new files are indexed** | the table is the cursor, a resumable `Range` download, a `Drop` guard for the keep-alive |
 | F3c | Text in photos and documents joins search. Documents (PDF, Office, OpenDocument, EPUB, plain text) are read too, before photos and with no download; each match shows the line it was found in — [tour](slices/f3c-tour.md) | **find a screenshot by a word in it** | `catch_unwind`, a closure as the job's reader, `impl Add` |
-| F3d | Search by what a photo shows, through a downloaded image-text model | **"dog on a beach" finds it** | |
+| F3d | Search by what a photo shows, through a downloaded image-text model (CLIP). Its own switch and 148 MB download; a row of the best photo matches sits above the search list — [tour](slices/f3d-tour.md) | **"dog on a beach" finds it** | a thread owning a value that isn't `Send`, over `mpsc`; `Option<&mut dyn Trait>`; `total_cmp`; `RETURNING` |
 | F3e | Smart groups to browse, and an Organise rule "by what's in it" | | |
 | F4a–d | Tools: photo, PDF, scan to PDF, video; originals kept unless the run is told to replace them after a check | **shrink a video and keep or replace the original** | |
 
