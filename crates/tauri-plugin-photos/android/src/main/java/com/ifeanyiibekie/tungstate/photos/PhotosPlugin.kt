@@ -17,6 +17,9 @@ import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import android.webkit.MimeTypeMap
 import android.graphics.Bitmap
+import android.graphics.ColorSpace
+import android.graphics.ImageDecoder
+import android.media.MediaScannerConnection
 import android.net.wifi.WifiManager
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
@@ -34,7 +37,9 @@ import app.tauri.plugin.JSObject
 import app.tauri.plugin.Plugin
 import java.io.File
 import java.util.Calendar
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 
 @InvokeArg
 class Filter {
@@ -107,6 +112,12 @@ class NoticeArgs {
   var waiting: Boolean = false
 
   fun notice() = Notice(title, text, permille, waiting)
+}
+
+@InvokeArg
+class DecodeArgs {
+  lateinit var path: String
+  lateinit var out: String
 }
 
 @InvokeArg
@@ -814,6 +825,92 @@ class PhotosPlugin(private val activity: Activity) : Plugin(activity) {
       } catch (e: Throwable) {
         invoke.reject(e.message ?: "could not make a picture", "later")
       }
+    }
+  }
+
+  /** Every pixel of a photo the engine can't decode itself (HEIC), upright
+   *  and in sRGB, written to `out` as raw RGBA rows. Answers its size. */
+  @Command
+  fun decode(invoke: Invoke) {
+    val args = invoke.parseArgs(DecodeArgs::class.java)
+    if (Build.VERSION.SDK_INT < 28) return invoke.reject("This version of Android can't read this kind of photo.")
+    pictures.execute {
+      try {
+        val bitmap = ImageDecoder.decodeBitmap(ImageDecoder.createSource(File(args.path))) { decoder, _, _ ->
+          decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+          decoder.setTargetColorSpace(ColorSpace.get(ColorSpace.Named.SRGB))
+        }
+        writeRgba(bitmap, File(args.out))
+        val ret = JSObject()
+        ret.put("width", bitmap.width)
+        ret.put("height", bitmap.height)
+        bitmap.recycle()
+        invoke.resolve(ret)
+      } catch (e: Throwable) {
+        invoke.reject(e.message ?: "could not read the photo")
+      }
+    }
+  }
+
+  /** A band of rows at a time, so a 50-megapixel photo isn't held twice. */
+  private fun writeRgba(bitmap: Bitmap, out: File) {
+    val width = bitmap.width
+    val band = 64
+    val colours = IntArray(width * band)
+    val bytes = ByteArray(width * band * 4)
+    out.outputStream().buffered(1 shl 20).use { stream ->
+      var y = 0
+      while (y < bitmap.height) {
+        val rows = minOf(band, bitmap.height - y)
+        // getPixels answers unpremultiplied 0xAARRGGBB, whatever the config.
+        bitmap.getPixels(colours, 0, width, 0, y, width, rows)
+        for (i in 0 until width * rows) {
+          val c = colours[i]
+          bytes[i * 4] = (c shr 16).toByte()
+          bytes[i * 4 + 1] = (c shr 8).toByte()
+          bytes[i * 4 + 2] = c.toByte()
+          bytes[i * 4 + 3] = (c ushr 24).toByte()
+        }
+        stream.write(bytes, 0, width * rows * 4)
+        y += rows
+      }
+    }
+  }
+
+  /** Tells the media library about new, renamed or deleted files, so
+   *  galleries and the name index catch up. Answers once each has been
+   *  looked at, or after ten seconds. */
+  @Command
+  fun mediaScan(invoke: Invoke) {
+    val args = invoke.parseArgs(PathsArgs::class.java)
+    if (args.paths.isEmpty()) return invoke.resolve()
+    val left = CountDownLatch(args.paths.size)
+    MediaScannerConnection.scanFile(activity.applicationContext, args.paths, null) { _, _ -> left.countDown() }
+    worker.execute {
+      left.await(10, TimeUnit.SECONDS)
+      invoke.resolve()
+    }
+  }
+
+  /** Each photo's id in the media library, as the content:// URI that
+   *  `remove` takes, or "" for one it hasn't indexed. */
+  @Command
+  fun photoIds(invoke: Invoke) {
+    val args = invoke.parseArgs(PathsArgs::class.java)
+    offMain(invoke, "could not look up the photos") {
+      val images = MediaStore.Images.Media.getContentUri("external")
+      val ids = JSArray()
+      for (path in args.paths) {
+        // DATA is deprecated for writing, still answered for reading.
+        @Suppress("DEPRECATION")
+        val id = activity.contentResolver.query(
+          images, arrayOf(MediaStore.MediaColumns._ID), "${MediaStore.MediaColumns.DATA} = ?", arrayOf(path), null,
+        )?.use { if (it.moveToFirst()) it.getLong(0) else null }
+        ids.put(if (id == null) "" else ContentUris.withAppendedId(images, id).toString())
+      }
+      val ret = JSObject()
+      ret.put("ids", ids)
+      invoke.resolve(ret)
     }
   }
 

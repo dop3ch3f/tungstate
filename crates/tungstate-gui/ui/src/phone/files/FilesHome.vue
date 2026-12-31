@@ -8,7 +8,7 @@
 import { computed, onMounted, onUnmounted, ref } from "vue";
 import { bytes, plural } from "../../lib/format";
 import { useConnections } from "../../state/useConnections";
-import { search as finder } from "../../engine/commands";
+import { search as finder, transfers } from "../../engine/commands";
 import { usePhoneNav } from "../nav";
 import { CARD_LOOK, CATEGORIES, CHATS, GROUP_LABEL, HOME_LOOK, PHONE_LOOK, TILES, connectionLook } from "../lib/look";
 import { connectionOf, nameOf, parentOf, topOf } from "../lib/paths";
@@ -19,7 +19,8 @@ import { standingLine } from "../lib/unlock";
 import { useUnlock } from "../state/useUnlock";
 import PIcon from "../ui/PIcon.vue";
 import PSheet from "../ui/PSheet.vue";
-import type { Category, FoundServer, PhotoGroup, Tally } from "../../engine/types";
+import type { Category, FoundServer, PhotoGroup, PhotoToolKind, Tally } from "../../engine/types";
+import { PHOTO_TOOLS } from "../lib/photoTools";
 import PThumb from "../ui/PThumb.vue";
 import { useWindows } from "../state/useWindows";
 import PButton from "../ui/PButton.vue";
@@ -92,6 +93,16 @@ function tallyOf(id: Category | "chats"): Tally | null {
 /** The chat apps with anything on this phone, for the Chat apps sheet. */
 const chatApps = computed(() => CATEGORIES.filter((c) => CHATS.includes(c.id) && (tallyOf(c.id)?.count ?? 0) > 0));
 const chats = ref(false);
+
+/** A tool's tile opens the camera folder ready to choose photos, or the
+ *  phone's storage when it has none. */
+async function startTool(kind: PhotoToolKind) {
+  const internal = store.volumes.value.find((v) => !v.removable) ?? store.volumes.value[0];
+  if (!internal) return;
+  const camera = `${internal.path.replace(/\/+$/, "")}/DCIM/Camera`;
+  const there = await transfers.browse(camera).then(() => true, () => false);
+  w.aimAt(kind, there ? camera : internal.path);
+}
 function openTile(id: Category | "chats") {
   if (id === "chats") return void (chats.value = true);
   w.go({ kind: "category", category: id });
@@ -184,6 +195,13 @@ function within(path: string): string {
             </button>
           </div>
         </template>
+        <h2>Photo tools</h2>
+        <div class="cats tools">
+          <button v-for="t in PHOTO_TOOLS" :key="t.kind" class="cat" @click="startTool(t.kind)">
+            <PTile :art="t.art" :tint="t.tint" :size="40" />
+            <b>{{ t.label }}</b>
+          </button>
+        </div>
       </template>
 
       <h2>Connections</h2>
@@ -271,6 +289,10 @@ button.option:active { background: var(--surface-hover); }
 .cat:nth-child(3n) { border-right: 0; }
 .cat:nth-last-child(-n + 3) { border-bottom: 0; }
 .cat b { font-size: 14px; text-align: center; }
+/* One row of four: the grid's 3-column borders don't apply. */
+.tools { grid-template-columns: repeat(4, 1fr); }
+.tools .cat { padding-bottom: 10px; border-bottom: 0; border-right: var(--p-bw) solid var(--edge); }
+.tools .cat:last-child { border-right: 0; }
 .groups { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px 10px; }
 .group { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-width: 0; padding: 0; font: inherit; text-align: left; color: var(--text); background: none; border: 0; }
 .cover { display: block; width: 100%; margin-bottom: 6px; }

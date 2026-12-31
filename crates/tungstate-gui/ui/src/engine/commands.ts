@@ -300,6 +300,22 @@ export const unlock = {
   restore: () => invoke<T.UnlockView>("restore_purchases"),
 };
 
+/** The photo tools: a new file beside each photo. */
+export const photoTools = {
+  /** Starts a run; progress, questions and the end come as `tools://` events. */
+  start: (tool: T.PhotoTool, paths: string[]) => invoke<void>("photo_tools_start", { tool, paths }),
+  /** The answer to `tools://ask`: keep or replace that original, and whether
+   *  to do the same for the rest. */
+  answer: (choice: T.ToolsChoice) => invoke<void>("photo_tools_answer", { choice }),
+  /** Finish the photo in hand, then stop. */
+  stop: () => invoke<void>("photo_tools_stop"),
+  /** For a window that was away: is a run going, asking, or over. */
+  status: () => invoke<T.ToolsStatus>("photo_tools_status"),
+  /** Shows the system's delete prompt for the originals the person chose to
+   *  replace. Only the engine knows which those are. */
+  replace: () => invoke<T.ToolsReplaced>("photo_tools_replace"),
+};
+
 export const freeUp = {
   /** What the filter finds, favourites included, newest first. */
   findings: (filter: T.PhotoFilter) => invoke<T.PhotoAsset[]>("free_up_findings", { filter }),

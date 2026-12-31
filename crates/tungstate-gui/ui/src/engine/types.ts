@@ -1034,6 +1034,66 @@ export interface FreeUpRan {
   reason: string | null;
 }
 
+/** A photo tool, as the engine takes it. Resize needs its size. */
+export type ResizeSide = "large" | "medium" | "small";
+export type PhotoTool = { kind: "shrink" } | { kind: "resize"; side: ResizeSide } | { kind: "jpeg" } | { kind: "location" };
+export type PhotoToolKind = PhotoTool["kind"];
+
+export interface ToolsTick {
+  done: number;
+  count: number;
+  /** The photo in hand, by name. */
+  current: string;
+  /** Bytes saved so far. */
+  saved: number;
+}
+
+/** Keep or replace one original; the run waits for this. */
+export interface ToolsAsk {
+  original: string;
+  made: string;
+  before: number;
+  after: number;
+  /** Photos after this one, for "do the same for the other 11". */
+  left: number;
+}
+
+export interface ToolsChoice {
+  replace: boolean;
+  all: boolean;
+}
+
+/** Why photos were left alone, and how many. */
+export type ToolsSkip =
+  | "already-small" | "already-that-size" | "no-location" | "already-jpeg" | "see-through" | "location-not-here" | "not-a-photo";
+
+export interface ToolsRan {
+  made: number;
+  saved: number;
+  skipped: Partial<Record<ToolsSkip, number>>;
+  failed: number;
+  problem: string | null;
+  /** Originals waiting for the system's delete prompt. */
+  toReplace: number;
+  stopped: boolean;
+  /** The first new file, to show it. */
+  first: string | null;
+}
+
+export interface ToolsReplaced {
+  count: number;
+  kept: number;
+  /** False on Android 10 and earlier, which can't be asked. */
+  supported: boolean;
+}
+
+export interface ToolsStatus {
+  running: boolean;
+  asking: ToolsAsk | null;
+  tick: ToolsTick;
+  ended: ToolsRan | null;
+}
+
 /** What came of asking the phone to remove what a run checked. */
 export interface Removed {
   /** Gone from the phone, counted afterwards. */

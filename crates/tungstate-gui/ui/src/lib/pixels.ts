@@ -11,6 +11,7 @@ export type Art =
   // The phone's file manager (docs/mobile/approved-files/).
   | "video" | "music" | "doc" | "download" | "apps" | "sd" | "phone" | "search" | "more"
   | "screenshot" | "chat" | "large" | "archive" | "map"
+  | "shrink" | "resize" | "convert" | "location"
   | "copy" | "move" | "trash" | "rename" | "share" | "new-folder" | "list" | "grid" | "nas"
   | "cloud" | "organise" | "clipboard" | "detail" | "info" | "wifi"
   | "no-folders" | "no-runs" | "no-pairs" | "no-connections" | "no-archives" | "nothing-found"
@@ -221,6 +222,50 @@ const SECTIONS: Record<string, string[]> = {
     "x..x.x.x",
     "x..x.x.x",
     "xxxxxxxx",
+  ],
+  // The photo tools. Shrink: corners drawn in to a small photo.
+  "shrink": [
+    "x......x",
+    ".x....x.",
+    "..xxxx..",
+    "..xoox..",
+    "..xoox..",
+    "..xxxx..",
+    ".x....x.",
+    "x......x",
+  ],
+  // A small photo in the corner of the frame it came from.
+  "resize": [
+    "xxxxxxxx",
+    "x......x",
+    "x......x",
+    "xxxx...x",
+    "xoox...x",
+    "xoox...x",
+    "xoox...x",
+    "xxxxxxxx",
+  ],
+  // One kind into another and back.
+  "convert": [
+    "........",
+    ".....x..",
+    ".xxxxxx.",
+    ".....x..",
+    "..x.....",
+    ".xxxxxx.",
+    "..x.....",
+    "........",
+  ],
+  // A map pin, struck through.
+  "location": [
+    "x.xxxx..",
+    ".xoooox.",
+    ".xx..ox.",
+    ".xoxoox.",
+    "..xoxx..",
+    "...xxx..",
+    "......x.",
+    ".......x",
   ],
   "sd": [
     "..xxxxx.",

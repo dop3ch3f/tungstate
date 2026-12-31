@@ -7,7 +7,7 @@ import {
   Archive, Clipboard, Clock, Cloud, Copy, Download, Ellipsis, File, FileText, Folder, FolderInput, FolderPlus,
   FolderTree, Grid2x2, HardDriveUpload, House, Image, Info, Layers, LayoutDashboard, LayoutGrid, LayoutList, List,
   MemoryStick, MessageCircle, Music, PencilLine, Plug, Search, Server, Share2, SlidersHorizontal, Smartphone,
-  Scan, Trash2, Video, Weight, Wifi,
+  Scan, Trash2, Video, Weight, Wifi, Minimize2, Scaling, ArrowRightLeft, MapPinOff,
 } from "lucide-vue-next";
 import type { Art } from "../../lib/pixels";
 
@@ -33,6 +33,10 @@ export const LINES: Partial<Record<Art, Component>> = {
   large: Weight,
   archive: Archive,
   map: LayoutDashboard,
+  shrink: Minimize2,
+  resize: Scaling,
+  convert: ArrowRightLeft,
+  location: MapPinOff,
   sd: MemoryStick,
   phone: Smartphone,
   nas: Server,

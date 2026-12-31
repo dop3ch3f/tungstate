@@ -140,6 +140,13 @@ pub struct Insets {
     pub bottom: f64,
 }
 
+/// The size of a picture the phone decoded.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub struct PixelSize {
+    pub width: u32,
+    pub height: u32,
+}
+
 /// Files on shared storage, for sharing or opening in another app.
 #[derive(Debug, Clone, Deserialize, Serialize)]
 pub struct PathsArgs {

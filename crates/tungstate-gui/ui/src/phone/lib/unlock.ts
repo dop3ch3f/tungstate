@@ -5,7 +5,9 @@ import type { Standing, UnlockView } from "../../engine/types";
 import type { Plain } from "./errors";
 
 /** The tools a free day or a purchase opens. */
-export type Tool = "move" | "copy" | "free up" | "old files" | "duplicates" | "organise";
+export type Tool =
+  | "move" | "copy" | "free up" | "old files" | "duplicates" | "organise"
+  | "shrink" | "resize" | "jpeg" | "location";
 
 /** `named` starts the sentence, `then` ends the button: "Start free day and
  *  move". The tool goes ahead as soon as the day starts. */
@@ -16,6 +18,10 @@ export const TOOLS: Record<Tool, { named: string; then: string }> = {
   "old files": { named: "Old chat files", then: "clear them" },
   duplicates: { named: "Duplicates", then: "clear" },
   organise: { named: "Organise", then: "organise" },
+  shrink: { named: "Shrink", then: "shrink" },
+  resize: { named: "Resize", then: "resize" },
+  jpeg: { named: "Convert to JPG", then: "convert" },
+  location: { named: "Remove location", then: "remove it" },
 };
 
 /** The engine's refusal, as opposed to a failure. */

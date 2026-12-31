@@ -4,7 +4,7 @@ use serde::de::DeserializeOwned;
 use tauri::{AppHandle, Runtime, plugin::PluginApi};
 
 use crate::{
-    Access, Asset, Categories, Category, Error, Filter, Network, Order, Removed, Result,
+    Access, Asset, Categories, Category, Error, Filter, Network, Order, PixelSize, Removed, Result,
     StoredFile, Summary,
 };
 
@@ -130,6 +130,24 @@ impl<R: Runtime> Photos<R> {
     /// # Errors
     /// Always, as [`Self::thumbnail`].
     pub fn thumbnail_as(&self, _path: &str, _size: u32, _out: &Path, _how: &str) -> Result<()> {
+        Err(Error::NoLibrary)
+    }
+
+    /// # Errors
+    /// Always: there is no phone decoder here.
+    pub fn decode(&self, _path: &str, _out: &Path) -> Result<PixelSize> {
+        Err(Error::NoLibrary)
+    }
+
+    /// # Errors
+    /// Always: there is no media library here.
+    pub fn media_scan(&self, _paths: Vec<String>) -> Result<()> {
+        Err(Error::NoLibrary)
+    }
+
+    /// # Errors
+    /// Always: there is no media library here.
+    pub fn photo_ids(&self, _paths: Vec<String>) -> Result<Vec<String>> {
         Err(Error::NoLibrary)
     }
 

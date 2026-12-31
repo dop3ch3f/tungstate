@@ -22,6 +22,7 @@ import MovingBar from "./files/MovingBar.vue";
 import PButton from "./ui/PButton.vue";
 import PSheet from "./ui/PSheet.vue";
 import PUnlock from "./ui/PUnlock.vue";
+import PhotoRun from "./files/PhotoRun.vue";
 import { useFreeUp } from "./state/useFreeUp";
 import { useClipboard } from "./state/useClipboard";
 import { useWindows } from "./state/useWindows";
@@ -148,6 +149,7 @@ async function identical(remove: boolean) {
     <div v-show="selecting || moving" class="inset"></div>
     <p v-if="leaving" class="toast" role="status">Press back again to leave</p>
 
+    <PhotoRun />
     <PUnlock v-if="unlock.asking.value" />
     <PSheet
       v-if="t.identical.value"

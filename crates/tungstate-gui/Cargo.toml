@@ -33,6 +33,7 @@ tungstate-core = { path = "../tungstate-core" }
 tungstate-sync = { path = "../tungstate-sync" }
 tungstate-index = { path = "../tungstate-index" }
 tungstate-smart = { path = "../tungstate-smart" }
+tungstate-tools = { path = "../tungstate-tools" }
 directories = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }

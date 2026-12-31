@@ -16,6 +16,8 @@
 // sells nothing, the default); `?store=down|nothing` fails it, or finds no
 // purchase to restore.
 // `?look=retro|paper` wears another look than Clean, `?dark` its dark side.
+// `?tools=run|ask|done|stopped` says how a photo tools run goes: stays going,
+// asks keep-or-replace (the default), or ends at once.
 // `?shop` dresses it for the store's screenshots: sample photos from shop/, a
 // NAS with a plain name, and Android's font. `?tall=N` makes the screen N high.
 
@@ -461,6 +463,27 @@ function answer(cmd: string, a: Record<string, unknown>): unknown {
       }
       return null;
     }
+    // A photo tools run on twelve camera photos.
+    case "photo_tools_start": {
+      gate();
+      const how = params.get("tools") ?? "ask";
+      setTimeout(() => void emit("tools://progress", { done: 1, count: 12, current: "IMG_20261102_0910.jpg", saved: 2_900_000 } satisfies T.ToolsTick), 30);
+      if (how === "ask") setTimeout(() => void emit("tools://ask", { original: "IMG_20261102_0912.jpg", made: "IMG_20261102_0912 (smaller).jpg", before: 4_400_000, after: 1_700_000, left: 11 } satisfies T.ToolsAsk), 80);
+      if (how === "done" || how === "stopped") setTimeout(() => void emit("tools://done", toolsRan(how === "stopped" ? { made: 4, stopped: true, toReplace: 0 } : { toReplace: 0 })), 80);
+      return null;
+    }
+    case "photo_tools_answer": {
+      const choice = a.choice as T.ToolsChoice;
+      setTimeout(() => void emit("tools://done", toolsRan({ toReplace: choice.replace ? (choice.all ? 10 : 1) : 0 })), 60);
+      return null;
+    }
+    case "photo_tools_stop":
+      setTimeout(() => void emit("tools://done", toolsRan({ made: 4, stopped: true, toReplace: 0 })), 40);
+      return null;
+    case "photo_tools_status":
+      return { running: false, asking: null, tick: { done: 0, count: 0, current: "", saved: 0 }, ended: null } satisfies T.ToolsStatus;
+    case "photo_tools_replace":
+      return { count: 10, kept: 0, supported: true } satisfies T.ToolsReplaced;
     case "free_up_stop":
       checked = 1448;
       setTimeout(() => void emit("freeup://done", { checked, checked_bytes: Math.round(18.4 * GB), kept: 1766, stopped: true, problem: null, reason: null } satisfies T.FreeUpRan), 50);
@@ -601,3 +624,8 @@ for (const label of (params.get("press") ?? "").split("|").filter(Boolean)) {
 }
 await settle();
 document.documentElement.dataset.ready = "1";
+
+/** How the mock's photo tools run ends: ten of twelve made, two already small. */
+function toolsRan(extra: Partial<T.ToolsRan>): T.ToolsRan {
+  return { made: 10, saved: 27_400_000, skipped: { "already-small": 2 }, failed: 0, problem: null, toReplace: 0, stopped: false, first: null, ...extra };
+}

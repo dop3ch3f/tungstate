@@ -5,7 +5,7 @@
 // Module-level, so every screen sees the same tabs.
 
 import { computed, reactive, ref } from "vue";
-import type { Category, PhotoGroupKey } from "../../engine/types";
+import type { Category, PhotoGroupKey, PhotoToolKind } from "../../engine/types";
 import { parentOf } from "../lib/paths";
 import { storedView, type View } from "../lib/views";
 
@@ -34,6 +34,9 @@ export interface Win {
   /** A list this window left for one of its folders, and that folder: Back
    *  from there returns to the list rather than going up. */
   cameFrom: { place: Place; at: string } | null;
+  /** Choosing photos for a tool, from its tile on Files home: a tap picks a
+   *  photo, and the tool's button takes the tab bar's place. */
+  aim: PhotoToolKind | null;
 }
 
 /** Enough for this phone, a card and a few connections; past that the strip
@@ -44,7 +47,7 @@ const HIDDEN_KEY = "tungstate.phone.hidden";
 
 
 const fresh = (place: Place = { kind: "home" }): Win =>
-  reactive({ place, sort: "newest", view: storedView(localStorage.getItem(VIEW_KEY)), picked: new Set<string>(), scrolled: new Map<string, number>(), cameFrom: null });
+  reactive({ place, sort: "newest", view: storedView(localStorage.getItem(VIEW_KEY)), picked: new Set<string>(), scrolled: new Map<string, number>(), cameFrom: null, aim: null });
 
 const wins = ref<Win[]>([fresh()]);
 /** Names starting with a dot, shown or not, in every window. */
@@ -58,10 +61,11 @@ const active = ref(0);
 
 const win = computed(() => wins.value[active.value]!);
 /** The window is choosing files, so the bottom tabs give way to the actions. */
-const selecting = computed(() => win.value.picked.size > 0);
+const selecting = computed(() => win.value.picked.size > 0 || win.value.aim !== null);
 
 function go(place: Place) {
   if (place.kind !== "folder") win.value.cameFrom = null;
+  if (place.kind === "home") win.value.aim = null;
   win.value.place = place;
   win.value.picked = new Set();
 }
@@ -96,6 +100,13 @@ function pickAll(paths: string[]) {
 
 function clearPicks() {
   win.value.picked = new Set();
+  win.value.aim = null;
+}
+
+/** Opens `folder` ready to choose photos for `tool`. */
+function aimAt(tool: PhotoToolKind, folder: string) {
+  go({ kind: "folder", path: folder });
+  win.value.aim = tool;
 }
 
 /** The tab that is always there, first in the strip. */
@@ -166,5 +177,5 @@ function setView(view: View) {
 }
 
 export function useWindows() {
-  return { wins, active, win, selecting, hidden, setHidden, go, goFrom, up, toggle, pickAll, clearPicks, openTab, newTab, rehome, second, close, switchTo, setView, max: MAX };
+  return { wins, active, win, selecting, hidden, setHidden, go, goFrom, up, toggle, pickAll, clearPicks, aimAt, openTab, newTab, rehome, second, close, switchTo, setView, max: MAX };
 }

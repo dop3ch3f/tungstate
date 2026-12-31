@@ -8,7 +8,8 @@ use tauri::{
 
 use crate::{
     Access, Asset, Categories, Category, CategoryArgs, Filter, Insets, NamePage, NamesArgs,
-    Network, Notice, NoticeAnswer, Order, PathsArgs, Removed, Result, StoredFile, Summary,
+    Network, Notice, NoticeAnswer, Order, PathsArgs, PixelSize, Removed, Result, StoredFile,
+    Summary,
 };
 
 #[cfg(target_os = "ios")]
@@ -65,6 +66,17 @@ struct Ids<'a> {
 #[derive(Serialize)]
 struct Awake {
     on: bool,
+}
+
+#[derive(Serialize)]
+struct Decode<'a> {
+    path: &'a str,
+    out: std::borrow::Cow<'a, str>,
+}
+
+#[derive(Deserialize)]
+struct PhotoIds {
+    ids: Vec<String>,
 }
 
 #[derive(Serialize)]
@@ -258,6 +270,40 @@ impl<R: Runtime> Photos<R> {
             },
         )?;
         Ok(())
+    }
+
+    /// Writes every pixel of a photo the engine can't decode itself (HEIC)
+    /// to `out` as raw RGBA rows, upright and in sRGB, using the phone's own
+    /// decoder. Answers its size.
+    ///
+    /// # Errors
+    /// The phone's code failed, or this Android (before 9) can't read it.
+    pub fn decode(&self, path: &str, out: &Path) -> Result<PixelSize> {
+        let out = out.to_string_lossy();
+        Ok(self.0.run_mobile_plugin("decode", Decode { path, out })?)
+    }
+
+    /// Tells the media library to look at these paths again: new files are
+    /// added, gone ones dropped. Waits until it has (or ten seconds).
+    ///
+    /// # Errors
+    /// The phone's code failed.
+    pub fn media_scan(&self, paths: Vec<String>) -> Result<()> {
+        self.0
+            .run_mobile_plugin::<()>("mediaScan", PathsArgs { paths })?;
+        Ok(())
+    }
+
+    /// Each photo's media library id, in the form [`Self::remove`] takes, or
+    /// an empty string for one it hasn't indexed.
+    ///
+    /// # Errors
+    /// The phone's code failed.
+    pub fn photo_ids(&self, paths: Vec<String>) -> Result<Vec<String>> {
+        Ok(self
+            .0
+            .run_mobile_plugin::<PhotoIds>("photoIds", PathsArgs { paths })?
+            .ids)
     }
 
     /// Keeps the screen on, or lets it sleep again.

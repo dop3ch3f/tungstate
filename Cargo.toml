@@ -72,6 +72,9 @@ notify-debouncer-full = "0.5"
 # Decoding pictures, so two renditions of one photo can be recognised as one
 # photo. Default features minus the formats nothing here will meet.
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "gif", "webp", "tiff", "bmp", "ico"] }
+# Writing JPEGs for the photo tools. Pure Rust like `image`'s own encoder, but
+# with 4:2:0 colour and optimised tables: about 16% smaller at the same look.
+jpeg-encoder = "0.6"
 # Covers inside EPUB, comic and Office files, for previews. Reading only,
 # deflate in pure Rust.
 zip = { version = "4.6", default-features = false, features = ["deflate-flate2"] }

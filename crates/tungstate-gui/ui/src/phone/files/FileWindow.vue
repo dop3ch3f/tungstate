@@ -32,6 +32,9 @@ import { useScroll, useSpan } from "../lib/virtual";
 import { useClipboard, type Op } from "../state/useClipboard";
 import { useStorage } from "../state/useStorage";
 import { useWindows, type Place, type Sort, type View } from "../state/useWindows";
+import { usePhotoTools } from "../state/usePhotoTools";
+import { actionLine, toolsFor, usable } from "../lib/photoTools";
+import type { PhotoToolKind } from "../../engine/types";
 import PButton from "../ui/PButton.vue";
 import PLoadBar from "../ui/PLoadBar.vue";
 import ClipBar from "./ClipBar.vue";
@@ -43,6 +46,7 @@ import PTrouble from "../ui/PTrouble.vue";
 const w = useWindows();
 const store = useStorage();
 const board = useClipboard();
+const tools = usePhotoTools();
 
 const entries = shallowRef<Entry[]>([]);
 const loading = ref(false);
@@ -384,6 +388,11 @@ function hold(e: Entry) {
 async function tap(e: Entry) {
   if (heldFired) return void (heldFired = false);
   if (pulled) return;
+  // Choosing photos for a tool: folders still open, photos are picked.
+  if (aim.value) {
+    if (e.is_dir) return w.go({ kind: "folder", path: e.path });
+    return usable(e) ? w.toggle(e.path) : undefined;
+  }
   if (w.selecting.value) return w.toggle(e.path);
   if (e.is_dir) return folder.value ? w.go({ kind: "folder", path: e.path }) : w.goFrom(e.path);
   if (isPicture(e.name)) {
@@ -410,6 +419,17 @@ async function openElsewhere(e: Entry) {
     fetching.value = null;
   }
 }
+
+// ── photo tools ─────────────────────────────────────────────────────────
+const aim = computed(() => w.win.value.aim);
+const offered = computed(() => toolsFor(pickedEntries.value));
+function useTool(kind: PhotoToolKind) {
+  sheet.value = null;
+  tools.begin(kind, pickedEntries.value.map((e) => e.path));
+  w.clearPicks();
+}
+// The new files land next to the old ones: list the folder again.
+watch(tools.finished, () => void reload());
 
 // ── actions ──────────────────────────────────────────────────────────────
 function startClip(op: Op, list = pickedEntries.value) {
@@ -584,10 +604,10 @@ const progress = (e: Entry) => (fetching.value?.path === e.path ? fetching.value
     <div v-if="w.selecting.value" class="head">
       <button class="iconbtn" aria-label="Stop selecting" @click="w.clearPicks()">✕</button>
       <div class="grow">
-        <b class="count">{{ picked.size }} selected</b>
+        <b class="count">{{ aim && !picked.size ? "Choose photos" : `${picked.size} selected` }}</b>
         <span v-if="pickedBytes" class="quiet">{{ bytes(pickedBytes) }}</span>
       </div>
-      <button class="smallbtn" @click="w.pickAll(shown.map((e) => e.path))">Select all</button>
+      <button class="smallbtn" @click="w.pickAll(shown.filter((e) => !aim || usable(e)).map((e) => e.path))">Select all</button>
     </div>
     <div v-else-if="finding" class="head">
       <button class="back" aria-label="Back" @click="back">‹</button>
@@ -681,7 +701,7 @@ const progress = (e: Entry) => (fetching.value?.path === e.path ? fetching.value
             @pointerleave="release"
             @contextmenu.prevent="hold(e)"
           >
-            <span v-if="w.selecting.value" class="check" :class="{ on: picked.has(e.path) }" aria-hidden="true">✓</span>
+            <span v-if="w.selecting.value && (!aim || usable(e))" class="check" :class="{ on: picked.has(e.path) }" aria-hidden="true">✓</span>
             <template v-if="view === 'tiles'">
               <PThumb class="pic" :name="e.name" :path="e.path" :is-dir="e.is_dir" fill />
               <b class="tname">{{ e.name }}</b>
@@ -716,7 +736,10 @@ const progress = (e: Entry) => (fetching.value?.path === e.path ? fetching.value
     <ClipBar v-if="!w.selecting.value" :folder="folder" :busy="busy" @paste="folder && pasteInto(folder)" />
 
     <!-- Ticking: the actions take the tab bar's place. -->
-    <nav v-if="w.selecting.value" class="actions">
+    <nav v-if="aim" class="aimbar">
+      <PButton :disabled="!picked.size" @press="useTool(aim)">{{ picked.size ? actionLine(aim, picked.size) : "Choose photos to start" }}</PButton>
+    </nav>
+    <nav v-else-if="w.selecting.value" class="actions">
       <button @click="startClip('copy')"><PIcon of="copy" :size="24" /><span>Copy</span></button>
       <button @click="startClip('move')"><PIcon of="move" :size="24" /><span>Move</span></button>
       <button @click="shareEntries(pickedEntries)"><PIcon of="share" :size="24" /><span>Share</span></button>
@@ -754,6 +777,7 @@ const progress = (e: Entry) => (fetching.value?.path === e.path ? fetching.value
         <button v-if="infoFor" class="option" @click="sheet = 'info'">Info</button>
         <button v-if="infoFor && !infoFor.is_dir" class="option" @click="sheet = null; openElsewhere(infoFor)">Open with…</button>
         <button v-if="infoFor && !folder" class="option" @click="showWhere(infoFor)">Show in its folder</button>
+        <button v-for="t in offered" :key="t.kind" class="option" @click="useTool(t.kind)">{{ t.label }}</button>
         <div v-if="!infoFor" class="detail">
           <b>{{ pickedBytes ? `${what(pickedEntries)} · ${bytes(pickedBytes)}` : what(pickedEntries) }}</b>
           <span class="quiet">In {{ [...chips.map((c) => c.label), title].join(" › ") }}</span>
@@ -881,6 +905,7 @@ h1 { margin: 0; font-size: 32px; line-height: 1.08; font-weight: 800; letter-spa
 .actions { flex: none; display: flex; padding: 8px 4px 6px; border-top: var(--p-bw) solid var(--edge); background: var(--panel); }
 .actions button { flex: 1; height: 58px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; font: inherit; font-size: 12px; font-weight: 700; color: var(--text); background: none; border: 0; }
 .actions .danger { color: var(--bad); }
+.aimbar { flex: none; display: flex; flex-direction: column; padding: 10px 20px 12px; background: var(--panel); border-top: var(--p-bw) solid var(--edge); }
 .options { display: flex; flex-direction: column; overflow: hidden; background: var(--panel); border: var(--p-bw) solid var(--edge); border-radius: var(--p-r); }
 .option { min-height: 52px; padding: 0 16px; font: inherit; font-size: 16px; font-weight: 700; text-align: left; color: var(--text); background: none; border: 0; border-top: var(--p-bw) solid var(--edge); }
 .option:first-child { border-top: 0; }

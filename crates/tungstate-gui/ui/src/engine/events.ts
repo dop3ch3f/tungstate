@@ -62,3 +62,10 @@ export const freeUpEvents = {
   progress: on<T.FreeUpTick>("freeup://progress"),
   done: on<T.FreeUpRan>("freeup://done"),
 };
+
+/** A photo tools run. */
+export const toolEvents = {
+  progress: on<T.ToolsTick>("tools://progress"),
+  ask: on<T.ToolsAsk>("tools://ask"),
+  done: on<T.ToolsRan>("tools://done"),
+};

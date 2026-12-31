@@ -26,6 +26,7 @@ mod previews;
 mod search;
 mod smart;
 mod sync;
+mod tools;
 mod volumes;
 mod watching;
 
@@ -107,6 +108,8 @@ struct App {
     search: search::Search,
     /// What is in each photo, read on the phone, for smart search.
     smart: smart::Smart,
+    /// The photo tools' run, and the originals it was told to replace.
+    tools: tools::Tools,
 }
 
 /// Work waiting for a worker, and whether a worker is there to take it.
@@ -2819,6 +2822,19 @@ fn restore_purchases(state: State<'_, App>) -> Result<entitlement::UnlockView, S
     state.paid.restore(&state.journal)
 }
 
+/// Free up space and the photo tools hold the transfer queue without working
+/// through it, so a transfer queued meanwhile would wait for a worker that
+/// never comes.
+fn queue_held_by(state: &App) -> Option<&'static str> {
+    if state.freeup.running() {
+        Some("Free up space is running; move files when it has finished")
+    } else if state.tools.running() {
+        Some("The photo tools are running; move files when they have finished")
+    } else {
+        None
+    }
+}
+
 /// Queue a transfer, starting the worker if none is running.
 ///
 /// One worker takes transfers in the order they arrived, and each transfer's
@@ -2847,10 +2863,8 @@ fn spawn_run(app: &AppHandle, links: Vec<String>) -> Result<Accepted, String> {
     if state.syncing.queue.is_running() {
         return Err("a sync is running; move files when it has finished".into());
     }
-    // Free up space holds the queue without working through it, so anything
-    // queued now would wait for a worker that never comes.
-    if state.freeup.running() {
-        return Err("Free up space is running; move files when it has finished".into());
+    if let Some(why) = queue_held_by(&state) {
+        return Err(why.into());
     }
 
     // The lock is held across the push *and* the decision to start a worker.
@@ -3377,6 +3391,7 @@ fn new_app(journal: Journal, watcher: Arc<watching::Watching>) -> App {
         paid: entitlement::Paid::default(),
         search: search::Search::open(cache_dir().as_deref()),
         smart: smart::Smart::open(smart_dir()),
+        tools: tools::Tools::default(),
     }
 }
 
@@ -3531,6 +3546,11 @@ pub fn run() {
             fileops::clear_files,
             freeup::free_up_stop,
             freeup::free_up_clear,
+            tools::photo_tools_start,
+            tools::photo_tools_answer,
+            tools::photo_tools_stop,
+            tools::photo_tools_status,
+            tools::photo_tools_replace,
             unlock_status,
             start_trial,
             buy_tungstate,
