@@ -166,9 +166,10 @@ This also covers photos moved by any other app.
 - The floor and decoys come from 61 photos. Real camera rolls will have
   more in-between photos (a person holding a plate of food goes to
   whichever caption fits best).
-- Organise on the phone offers Download, Documents, Pictures and Music,
-  not the camera folder (`DCIM/Camera`), where most photos live. The
-  layout works there, but the picker doesn't offer it yet.
+- Organise on the camera folder on the emulator. Organise didn't offer
+  that folder when the emulator ran, so the check above used Pictures.
+  Camera (`DCIM/Camera`, not all of `DCIM`) was added straight after, at
+  the user's request.
 - Counts on Files home can include a photo deleted since the last smart
   run, until the next one. The group's list leaves it out once the name
   index has seen it go.

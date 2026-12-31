@@ -40,6 +40,8 @@ export function placesUnder(root: string, wanted: "dupes" | "organise"): { label
     : [
         { label: "Download", path: at("Download") },
         { label: "Documents", path: at("Documents") },
+        // Not all of DCIM: other apps keep their own folders and thumbnails there.
+        { label: "Camera", path: at("DCIM/Camera") },
         { label: "Pictures", path: at("Pictures") },
         { label: "Music", path: at("Music") },
       ];

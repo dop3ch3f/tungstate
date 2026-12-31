@@ -28,3 +28,9 @@ test("the whole phone is offered first for duplicates, Download first to organis
   assert.equal(placesUnder(root, "dupes")[0].path, root);
   assert.equal(placesUnder(`${root}/`, "organise")[0].path, `${root}/Download`);
 });
+
+test("the camera folder can be organised, and photos are suggested for it", () => {
+  const camera = placesUnder("/storage/emulated/0", "organise").find((p) => p.label === "Camera");
+  assert.equal(camera?.path, "/storage/emulated/0/DCIM/Camera");
+  assert.equal(layoutFor(camera.path), "photos");
+});
